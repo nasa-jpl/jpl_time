@@ -2471,7 +2471,11 @@ class EpochRelativeTime(Time):
                     elif modified_line[:7] == '"const"':
                         if reached_key:
                             epoch_value = modified_line[7:].strip()
-                            epoch_dict[epoch_name] = epoch_value
+                            regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip())
+                            if regex_match:
+                                epoch_dict[epoch_name] = EpochRelativeTime(epoch_value)
+                            else:
+                                epoch_dict[epoch_name] = epoch_value
                             reached_key = False
                         else:
                             raise IOError("Input CVF is not formatted correctly.\nEpoch name must be prefaced by / with"
@@ -2521,7 +2525,10 @@ class EpochRelativeTime(Time):
 
         for epoch_name, epoch_value in epoch_items:
             output_string = output_string + '/' + epoch_name + '\n'
-            output_string = output_string + '\"const\" ' + epoch_value.to_utc(6) + '\n'
+            if isinstance(epoch_value, EpochRelativeTime):
+                output_string = output_string + '\"const\" ' + epoch_value.to_string(6) + '\n'
+            else:
+                output_string = output_string + '\"const\" ' + epoch_value.to_utc(6) + '\n'
             output_string = output_string + '\n'
 
         output_string = output_string + '$$EOF\n\n'
@@ -2534,6 +2541,9 @@ class EpochRelativeTime(Time):
         :type epoch_name: str
         :param epoch_name: epoch name to remove
         """
+        for name, val in cls.__epochs__:
+            if isinstance(val, EpochRelativeTime) and val.epoch_name == epoch_name:
+                cls.remove_epoch(name)
         cls.__epochs__.pop(epoch_name, None)
 
     @classmethod
