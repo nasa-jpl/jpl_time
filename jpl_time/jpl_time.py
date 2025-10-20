@@ -142,6 +142,9 @@ PST_TIME_ZONE = 'Etc/GMT+8'
 PDT_TIME_ZONE = 'Etc/GMT+7'
 ISRO_TIME_ZONE = 'Asia/Kolkata'
 
+EPOCH_RELATIVE_REGEX_STRING = '(?P<epoch_name>[a-zA-Z]+\\w*)\\s*(?P<relative_sign>[+-])\\s*(?P<offset>' + time_globals.DURATION_REGEX_STRING + ')'
+EPOCH_RELATIVE_REGEX        = re.compile(EPOCH_RELATIVE_REGEX_STRING, re.VERBOSE)
+
 GPST_EPOCH = '1980-006T00:00:00'
 ET_EPOCH = '2000-001T11:58:55.816'
 DEFAULT_REFERENCE_TIME = '2020-001T00:00:00'
@@ -2408,6 +2411,7 @@ class EpochRelativeTime(Time):
     to do comparisons or geometric calculations.
     """
     __epochs__ = {}
+    __parents__ = {}
 
     @classmethod
     def add_epoch(cls, epoch_name, epoch_time):
@@ -2420,6 +2424,12 @@ class EpochRelativeTime(Time):
         :param epoch_time: Time object associated with this epoch name
         """
         cls.__epochs__[epoch_name] = epoch_time
+        if isinstance(epoch_time, EpochRelativeTime):
+            parent_epoch_name = epoch_time.epoch_name
+            if parent_epoch_name in cls.__parents__:
+                cls.__parents__[parent_epoch_name].append(epoch_name)
+            else:
+                cls.__parents__[parent_epoch_name] = [epoch_name]
 
     @classmethod
     def set_epochs(cls, new_epochs):
@@ -2444,7 +2454,7 @@ class EpochRelativeTime(Time):
         for epoch_name, epoch_value in epoch_names_and_values.items():
             if epoch_name in cls.__epochs__:
                 modified_epochs.append(epoch_name)
-            cls.add_epoch(epoch_name, Time(epoch_value))
+            cls.add_epoch(epoch_name, epoch_value)
         return modified_epochs
 
     @classmethod
@@ -2471,11 +2481,11 @@ class EpochRelativeTime(Time):
                     elif modified_line[:7] == '"const"':
                         if reached_key:
                             epoch_value = modified_line[7:].strip()
-                            regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip())
+                            regex_match = re.match(EPOCH_RELATIVE_REGEX, epoch_value.strip())
                             if regex_match:
                                 epoch_dict[epoch_name] = EpochRelativeTime(epoch_value)
                             else:
-                                epoch_dict[epoch_name] = epoch_value
+                                epoch_dict[epoch_name] = Time(epoch_value)
                             reached_key = False
                         else:
                             raise IOError("Input CVF is not formatted correctly.\nEpoch name must be prefaced by / with"
@@ -2541,10 +2551,11 @@ class EpochRelativeTime(Time):
         :type epoch_name: str
         :param epoch_name: epoch name to remove
         """
-        for name, val in cls.__epochs__:
-            if isinstance(val, EpochRelativeTime) and val.epoch_name == epoch_name:
-                cls.remove_epoch(name)
+        if epoch_name in cls.__parents__:
+            for child in cls.__parents__[epoch_name]:
+                cls.remove_epoch(child)
         cls.__epochs__.pop(epoch_name, None)
+        cls.__parents__.pop(epoch_name, None)
 
     @classmethod
     def is_epoch_defined(cls, epoch_name):
@@ -2604,7 +2615,7 @@ class EpochRelativeTime(Time):
         :type time_string: str
         :rtype: tuple
         """
-        regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, time_string.strip())
+        regex_match = re.match(EPOCH_RELATIVE_REGEX, time_string.strip())
         if regex_match:
             epoch_name = regex_match.group('epoch_name')
             sign = regex_match.group('relative_sign')

@@ -748,11 +748,13 @@ def test_get_epoch_cvf_string():
     EpochRelativeTime.add_epoch("hello_there", Time("2020-001T00:00:00"))
     EpochRelativeTime.add_epoch("third",       Time("2022-001T00:00:00"))
     EpochRelativeTime.add_epoch("gps_test",    Time("2021-001T00:00:00"))
+    EpochRelativeTime.add_epoch("relative",    EpochRelativeTime("third+07:42:00"))
 
-    cvf_string = EpochRelativeTime._get_epoch_cvf_string(['test', 'hello_there', 'gps_test'])
+    cvf_string = EpochRelativeTime._get_epoch_cvf_string(['test', 'hello_there', 'gps_test', 'relative'])
     assert "/hello_there\n\"const\" 2020-001T00:00:00" in cvf_string
     assert "/gps_test\n\"const\" 2021-001T00:00:00" in cvf_string
     assert cvf_string.index("test") < cvf_string.index("gps_test")
+    assert "/relative\n\"const\" third+07:42:00" in cvf_string
 
     cvf_string = EpochRelativeTime._get_epoch_cvf_string(header_in='MPST\n', sort_by_time=False)
     assert '/third\n' in cvf_string
@@ -813,3 +815,31 @@ def test_from_gst():
 
     Time.set_comparison_precision(Duration(0.001))
     Time.reload_kernels(m2020_dev_kernels_for_test)
+
+
+def test_and_and_remove():
+    EpochRelativeTime.add_epoch("hello_there", Time("2020-001T00:00:00"))
+    assert "hello_there" in EpochRelativeTime.__epochs__
+    assert "hello_there" not in EpochRelativeTime.__parents__
+
+    EpochRelativeTime.add_epoch("relative1", EpochRelativeTime("hello_there+07:42:00"))
+    assert "relative1" in EpochRelativeTime.__epochs__
+    assert "hello_there" in EpochRelativeTime.__parents__
+    assert len(EpochRelativeTime.__parents__["hello_there"]) == 1
+
+    EpochRelativeTime.add_epoch("relative2", EpochRelativeTime("hello_there+10:00:00"))
+    assert "relative2" in EpochRelativeTime.__epochs__
+    assert len(EpochRelativeTime.__parents__["hello_there"]) == 2
+
+    EpochRelativeTime.add_epoch("relative_to_relative", EpochRelativeTime("relative1+05:00:00"))
+    assert "relative_to_relative" in EpochRelativeTime.__epochs__
+    assert "relative1" in EpochRelativeTime.__parents__
+    assert len(EpochRelativeTime.__parents__["relative1"]) == 1
+
+    EpochRelativeTime.remove_epoch("hello_there")
+    assert "hello_there" not in EpochRelativeTime.__epochs__
+    assert "hello_there" not in EpochRelativeTime.__parents__
+    assert "relative1" not in EpochRelativeTime.__epochs__
+    assert "relative1" not in EpochRelativeTime.__parents__
+    assert "relative2" not in EpochRelativeTime.__epochs__
+    assert "relative_to_relative" not in EpochRelativeTime.__epochs__
