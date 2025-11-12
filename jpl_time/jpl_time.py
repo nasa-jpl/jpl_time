@@ -2414,6 +2414,15 @@ class EpochRelativeTime(Time):
     __parents__ = {}
 
     @classmethod
+    def _register_parent_epoch(cls, epoch_name, epoch_time):
+        if isinstance(epoch_time, EpochRelativeTime):
+            parent_epoch_name = epoch_time.epoch_name
+            if parent_epoch_name in cls.__parents__:
+                cls.__parents__[parent_epoch_name].append(epoch_name)
+            else:
+                cls.__parents__[parent_epoch_name] = [epoch_name]
+
+    @classmethod
     def add_epoch(cls, epoch_name, epoch_time):
         """
         Adds an epoch to the epoch dict, which can be used when creating EpochRelativeTime objects.
@@ -2424,12 +2433,7 @@ class EpochRelativeTime(Time):
         :param epoch_time: Time object associated with this epoch name
         """
         cls.__epochs__[epoch_name] = epoch_time
-        if isinstance(epoch_time, EpochRelativeTime):
-            parent_epoch_name = epoch_time.epoch_name
-            if parent_epoch_name in cls.__parents__:
-                cls.__parents__[parent_epoch_name].append(epoch_name)
-            else:
-                cls.__parents__[parent_epoch_name] = [epoch_name]
+        cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
     def set_epochs(cls, new_epochs):
@@ -2440,6 +2444,8 @@ class EpochRelativeTime(Time):
         :param new_epochs: dict of epochs
         """
         cls.__epochs__ = new_epochs
+        for epoch_name, epoch_time in cls.__epochs__.items():
+            cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
     def add_all_from_epoch_cvf(cls, filepath_cvf):
