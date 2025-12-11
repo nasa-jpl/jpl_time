@@ -2456,27 +2456,10 @@ class EpochRelativeTime(Time):
         :return: A list of all epochs that already existed that were modified by reading in the file
         """
         modified_epochs = []
-        epoch_names_and_values = cls._read_epoch_cvf(filepath_cvf)
-        for epoch_name, epoch_value in epoch_names_and_values.items():
-            if epoch_name in cls.__epochs__:
-                modified_epochs.append(epoch_name)
-            cls.add_epoch(epoch_name, epoch_value)
-        return modified_epochs
-
-    @classmethod
-    def _read_epoch_cvf(cls, epoch_file_name):
-        """
-        Opens an epoch cvf and returns a dict where the keys are the epoch names
-        and the values are the corresponding absolute times
-        :param epoch_file_name: Filepath to the cvf
-        :return: A dict of epoch names to string epoch values - will need to be cast to Time objects by calling function
-        """
-        epoch_dict = {}
-
         epoch_name = None
 
         # throws IOError if unable to read
-        with open(epoch_file_name, 'r') as cvf_file_object:
+        with open(filepath_cvf, 'r') as cvf_file_object:
             for line in cvf_file_object:
                 modified_line = line.strip()
                 if modified_line:
@@ -2488,16 +2471,19 @@ class EpochRelativeTime(Time):
                         if reached_key:
                             epoch_value = modified_line[7:].strip()
                             regex_match = re.match(EPOCH_RELATIVE_REGEX, epoch_value.strip())
+                            # add the new epoch directly to the epoch map
+                            # this cannot be deferred or epoch-relative epochs in the file will throw errors
                             if regex_match:
-                                epoch_dict[epoch_name] = EpochRelativeTime(epoch_value)
+                                cls.add_epoch(epoch_name, EpochRelativeTime(epoch_value))
                             else:
-                                epoch_dict[epoch_name] = Time(epoch_value)
+                                cls.__epochs__[epoch_name] = Time(epoch_value)
+                            modified_epochs.append(epoch_name)
                             reached_key = False
                         else:
                             raise IOError("Input CVF is not formatted correctly.\nEpoch name must be prefaced by / with"
                                           " a following line containing the epoch ISOD value prefaced by \"const\"")
 
-        return epoch_dict
+        return modified_epochs
 
     @classmethod
     def write_epoch_cvf(cls, epoch_file_name, epoch_names_to_write_out=None, header_in=None, sort_by_time=True):

@@ -771,6 +771,19 @@ def test_add_all_from_epoch_cvf():
     assert Time('2014-258T10:38:04') == Time(EpochRelativeTime('CRU_comm_002', Duration(0)))
     assert Time('2014-300T08:00:00') == Time(EpochRelativeTime('CRU_coast_004', Duration(0)))
 
+    epoch_file = os.path.join(os.path.dirname(__file__), 'inputs/cvf/yx302_SCI.r0.cvf')
+    EpochRelativeTime.add_all_from_epoch_cvf(epoch_file)
+    assert Time("2029-349T11:45:00") == Time(EpochRelativeTime("PB1_DLTERM_096", Duration(0)))
+    assert Time("2029-349T10:53:25") == Time(EpochRelativeTime("SPTG_NADIR_TURN", Duration(0)))
+    assert Time("2029-349T10:55:25") == Time(EpochRelativeTime("IMGA_POWER_ON", Duration(0)))
+    assert Time("2029-349T14:45:00") == Time(EpochRelativeTime("IMGA_CADENCE2_START", Duration(0)))
+
+    EpochRelativeTime.remove_epoch("PB1_DLTERM_096")
+    assert "PB1_DLTERM_096" not in EpochRelativeTime.get_epochs()
+    assert "SPTG_NADIR_TURN" not in EpochRelativeTime.get_epochs()
+    assert "IMGA_POWER_ON" not in EpochRelativeTime.get_epochs()
+    assert "IMGA_CADENCE2_START" not in EpochRelativeTime.get_epochs()
+
 
 def test_to_gst():
     # load kernels for GST tests
@@ -817,7 +830,7 @@ def test_from_gst():
     Time.reload_kernels(m2020_dev_kernels_for_test)
 
 
-def test_and_and_remove():
+def test_add_and_remove():
     EpochRelativeTime.add_epoch("hello_there", Time("2020-001T00:00:00"))
     assert "hello_there" in EpochRelativeTime.__epochs__
     assert "hello_there" not in EpochRelativeTime.__parents__
