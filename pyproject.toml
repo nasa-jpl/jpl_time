@@ -13,7 +13,10 @@ authors = [
 ]
 requires-python = ">=3.9"
 dependencies = [
-    "spiceypy",
+    # spiceypy 8.1.1 dropped Python 3.10 (and 7.0 dropped 3.9) without
+    # updating its requires-python metadata, so cap it on older Pythons
+    "spiceypy<8.1.1; python_version < '3.11'",
+    "spiceypy; python_version >= '3.11'",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

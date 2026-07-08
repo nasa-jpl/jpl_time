@@ -14,7 +14,7 @@ jpl_time requires Python 3.9 or later:
 pip3 install jpl_time
 ```
 
-The only dependency is spiceypy, which is installed automatically. To update to the latest version:
+The only dependency is spiceypy, which is installed automatically (on Python 3.9 and 3.10, pip selects an older spiceypy release, since spiceypy 7.0 dropped Python 3.9 and 8.1.1 dropped 3.10). To update to the latest version:
 
 ```
 pip3 install -U jpl_time
