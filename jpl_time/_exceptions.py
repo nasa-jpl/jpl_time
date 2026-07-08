@@ -3,6 +3,8 @@ Exception hierarchy for jpl_time. All exceptions derive from JplTimeError,
 which derives from ValueError for backward compatibility.
 """
 
+from typing import NoReturn
+
 
 class JplTimeError(ValueError):
     pass
@@ -44,7 +46,7 @@ class KernelMissingError(KernelError):
     pass
 
 
-def parse_spice_error(spice_error):
+def parse_spice_error(spice_error: Exception) -> NoReturn:
     """Re-raises a spiceypy error as the most specific jpl_time exception."""
     if 'MISSINGTIMEINFO' in str(spice_error):
         raise KernelMissingError(spice_error)

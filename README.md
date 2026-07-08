@@ -394,4 +394,5 @@ To run the CLI locally, install with pip3 and make sure the pip bin directory is
 - New: `Time.set_lmst_epoch()` enables kernel-free LMST
 - The CLI works without kernels (kernel-dependent outputs show N/A)
 - `pytz` dependency replaced with the standard library `zoneinfo`; unused dependencies (numpy, six, nose, tornado) dropped
+- Type hints on the public API (the package ships `py.typed`, so mypy/pyright and IDEs pick them up)
 - All public interfaces from 1.x are unchanged; `from jpl_time.jpl_time import Time` still works

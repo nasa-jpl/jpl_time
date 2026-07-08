@@ -9,6 +9,7 @@ kernels (SCLK, OWLT/ERT/ETT, LTST, kernel-based LMST) go through _spice.
 
 import re
 from datetime import date, datetime, timedelta, timezone
+from typing import Dict, List, Optional, Set, Union, overload
 from zoneinfo import ZoneInfo
 
 from jpl_time import _leapseconds, _lmst, _spice
@@ -28,7 +29,12 @@ DEFAULT_REFERENCE_TIME = '2020-001T00:00:00'
 
 # caches of per-spacecraft values (see also _spice.SCLK_FRACTIONAL_PART_TO_SCID_DICT)
 SCLK_FRACTIONAL_PART_TO_SCID_DICT = _spice.SCLK_FRACTIONAL_PART_TO_SCID_DICT
-LMST_EPOCH_TO_SCID_DICT = {}
+LMST_EPOCH_TO_SCID_DICT: Dict[Optional[int], 'Time'] = {}
+
+# anything the Time constructor accepts
+TimeValue = Union[str, float, int, datetime, date, 'Time', None]
+# kernel lists may be lists or sets of paths
+KernelList = Union[List[str], Set[str]]
 
 
 class Time(object):
@@ -36,63 +42,69 @@ class Time(object):
     and for performing operations between times and durations."""
 
     # default values, update with the set_x static methods
-    SPACECRAFT_ID = None
-    LMST_SCLK_ID = None
-    LMST_FRACTIONAL_PART = 100000  # sub-second ticks of LMST SCLK kernels
-    COMPARISON_PRECISION = Duration("00:00:00.000999")  # 1 ms minus float margin
-    OUTPUT_DECIMAL_PRECISION = 3
-    GST_SECONDS_PER_SOL = 88775
+    SPACECRAFT_ID: Optional[int] = None
+    LMST_SCLK_ID: Optional[int] = None
+    LMST_FRACTIONAL_PART: int = 100000  # sub-second ticks of LMST SCLK kernels
+    COMPARISON_PRECISION: Duration = Duration("00:00:00.000999")  # 1 ms minus float margin
+    OUTPUT_DECIMAL_PRECISION: int = 3
+    GST_SECONDS_PER_SOL: int = 88775
 
-    def __init__(self, time_of_unknown_type=0):
+    def __init__(self, time_of_unknown_type: TimeValue = 0) -> None:
         """Takes in a time string, datetime, date, Time object, or a float/int
         number of ET seconds past J2000.
 
         :param time_of_unknown_type: time string, datetime, or ET seconds since J2000
         """
-        self.et = Time.__calculate_et(time_of_unknown_type)
-        self.tai = None
+        self.et: float = Time.__calculate_et(time_of_unknown_type)
+        self.tai: Optional[float] = None
 
-    def __add__(self, duration):
+    def __add__(self, duration: Duration) -> 'Time':
         return Time(Time.tai2et(self.to_tai() + duration.to_seconds()))
 
-    def __sub__(self, duration_or_time):
+    @overload
+    def __sub__(self, duration_or_time: 'Time') -> Duration: ...
+
+    @overload
+    def __sub__(self, duration_or_time: Duration) -> 'Time': ...
+
+    def __sub__(self, duration_or_time: Union['Time', Duration]) -> Union['Time', Duration]:
         # subtracting two times gives a Duration; subtracting a duration gives a Time
         if isinstance(duration_or_time, Time):
             return Duration(self.to_tai() - duration_or_time.to_tai())
         else:
             return Time(Time.tai2et(self.to_tai() - duration_or_time.to_seconds()))
 
-    def __eq__(self, other_time):
+    def __eq__(self, other_time: object) -> bool:
         if other_time is not None and isinstance(other_time, Time):
             return abs(self.to_tai() - other_time.to_tai()) < Time.COMPARISON_PRECISION.seconds
         else:
             return False
 
-    def __ne__(self, other_time):
+    def __ne__(self, other_time: object) -> bool:
         if other_time is not None and isinstance(other_time, Time):
             return abs(self.to_tai() - other_time.to_tai()) >= Time.COMPARISON_PRECISION.seconds
         else:
             return True
 
-    def __lt__(self, other_time):
+    def __lt__(self, other_time: 'Time') -> bool:
         return self.to_tai() + Time.COMPARISON_PRECISION.seconds < other_time.to_tai()
 
-    def __le__(self, other_time):
+    def __le__(self, other_time: 'Time') -> bool:
         return self < other_time or self == other_time
 
-    def __gt__(self, other_time):
+    def __gt__(self, other_time: 'Time') -> bool:
         return self.to_tai() > other_time.to_tai() + Time.COMPARISON_PRECISION.seconds
 
-    def __ge__(self, other_time):
+    def __ge__(self, other_time: 'Time') -> bool:
         return self > other_time or self == other_time
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.to_utc()
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash(self.to_et())
 
-    def is_between(self, start, end):
+    def is_between(self, start: 'Time', end: 'Time') -> bool:
         """
         Returns true if the time is between the start and end times
         (within the comparison precision).
@@ -107,7 +119,7 @@ class Time(object):
 
         return start < self < end
 
-    def round(self, resolution_duration, reference_time=None):
+    def round(self, resolution_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Returns a new time object rounded to the input resolution.
         The reference time defaults to the start of the year.
@@ -121,7 +133,7 @@ class Time(object):
         difference_duration = (self - reference_time).round(resolution_duration)
         return reference_time + difference_duration
 
-    def ceil(self, resolution_duration, reference_time=None):
+    def ceil(self, resolution_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Returns a new time object rounded up to the input resolution.
         The reference time defaults to the start of the year.
@@ -134,7 +146,7 @@ class Time(object):
             reference_time = Time.__get_year_time(self)
         return reference_time + (self - reference_time).ceil(resolution_duration)
 
-    def floor(self, resolution_duration, reference_time=None):
+    def floor(self, resolution_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Returns a new time object rounded down to the input resolution.
         The reference time defaults to the start of the year.
@@ -147,7 +159,7 @@ class Time(object):
             reference_time = Time.__get_year_time(self)
         return reference_time + (self - reference_time).floor(resolution_duration)
 
-    def round_lmst(self, resolution_mars_duration, reference_time=None):
+    def round_lmst(self, resolution_mars_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Rounds an LMST time; behaves like round() but relative to the start of
         the current sol, so passing a mars duration (e.g. M02:00:00) rounds the
@@ -161,7 +173,7 @@ class Time(object):
             reference_time = Time('Sol-{}M00:00:00'.format(self.to_sols()))
         return self.round(resolution_mars_duration, reference_time)
 
-    def ceil_lmst(self, resolution_mars_duration, reference_time=None):
+    def ceil_lmst(self, resolution_mars_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Ceils an LMST time; behaves like ceil() but on the LMST time. See round_lmst.
 
@@ -173,7 +185,7 @@ class Time(object):
             reference_time = Time('Sol-{}M00:00:00'.format(self.to_sols()))
         return self.ceil(resolution_mars_duration, reference_time)
 
-    def floor_lmst(self, resolution_mars_duration, reference_time=None):
+    def floor_lmst(self, resolution_mars_duration: Duration, reference_time: Optional['Time'] = None) -> 'Time':
         """
         Floors an LMST time; behaves like floor() but on the LMST time. See round_lmst.
 
@@ -185,10 +197,10 @@ class Time(object):
             reference_time = Time('Sol-{}M00:00:00'.format(self.to_sols()))
         return self.floor(resolution_mars_duration, reference_time)
 
-    def to_string(self, precision=None, format_type='ISOD'):
+    def to_string(self, precision: Optional[int] = None, format_type: str = 'ISOD') -> str:
         return self.__to_utc_format__(precision, format_type)
 
-    def __to_utc_format__(self, precision=None, format_type='ISOD'):
+    def __to_utc_format__(self, precision: Optional[int] = None, format_type: str = 'ISOD') -> str:
         """
         Returns the UTC time string in the given format
         (ISOD, ISOC, C, D, or J) and decimal precision.
@@ -204,7 +216,7 @@ class Time(object):
         except _leapseconds.LeapSecondParseError as e:
             raise TimeFormatError(e)
 
-    def to_utc(self, precision=None):
+    def to_utc(self, precision: Optional[int] = None) -> str:
         """
         Returns the time as a UTC string in ISOD format (YYYY-DDDTHH:MM:SS.fff).
 
@@ -213,7 +225,7 @@ class Time(object):
         """
         return self.__to_utc_format__(Time.get_time_output_precision(precision), 'ISOD')
 
-    def to_isoc(self, precision=None):
+    def to_isoc(self, precision: Optional[int] = None) -> str:
         """
         Returns the time as a UTC string in ISOC format (YYYY-MM-DDTHH:MM:SS.fff).
 
@@ -222,7 +234,7 @@ class Time(object):
         """
         return self.__to_utc_format__(Time.get_time_output_precision(precision), 'ISOC')
 
-    def to_julian(self, precision=None):
+    def to_julian(self, precision: Optional[int] = None) -> str:
         """
         Returns the time as a Julian date string (JD DDDDDDD.fff).
 
@@ -231,7 +243,7 @@ class Time(object):
         """
         return self.__to_utc_format__(Time.get_time_output_precision(precision), 'J')
 
-    def to_calendar(self, precision=None):
+    def to_calendar(self, precision: Optional[int] = None) -> str:
         """
         Returns the time as a calendar string (YYYY MON DD HH:MM:SS.fff).
 
@@ -240,7 +252,7 @@ class Time(object):
         """
         return self.__to_utc_format__(Time.get_time_output_precision(precision), 'C')
 
-    def to_lmst(self, precision=None, lmst_sclk_id=None):
+    def to_lmst(self, precision: Optional[int] = None, lmst_sclk_id: Optional[int] = None) -> str:
         """
         Converts the time object to an LMST string (Sol-####M##:##:##.###).
         Uses the loaded LMST SCLK kernel, or the linear LMST model if one has
@@ -272,7 +284,7 @@ class Time(object):
 
         return _lmst.reformat_spice_lmst(spice_lmst, Time.get_time_output_precision(precision))
 
-    def to_lmst_am_pm(self, lmst_sclk_id=None):
+    def to_lmst_am_pm(self, lmst_sclk_id: Optional[int] = None) -> str:
         """
         Returns 'PM' if the LMST time of day is >= 12:00:00 and 'AM' otherwise.
 
@@ -286,7 +298,7 @@ class Time(object):
         else:
             return 'AM'
 
-    def to_ltst(self, spacecraft_id=None):
+    def to_ltst(self, spacecraft_id: Optional[int] = None) -> str:
         """
         Converts the time object to an LTST string (Sol-####T##:##:##).
         Requires kernels: calculates the spacecraft's Mars longitude using the
@@ -304,7 +316,7 @@ class Time(object):
 
         return _lmst.reformat_spice_ltst(self.to_lmst(), ltst_hr, ltst_min, ltst_sec)
 
-    def to_sclk(self, spacecraft_id=None):
+    def to_sclk(self, spacecraft_id: Optional[int] = None) -> str:
         """
         Returns the time as a SCLK string for the input spacecraft.
         Requires the mission SCLK kernel.
@@ -315,7 +327,7 @@ class Time(object):
         """
         return _spice.et_to_sclk_string(Time.get_spacecraft_id(spacecraft_id), self.et)
 
-    def to_sclkd(self, spacecraft_id=None):
+    def to_sclkd(self, spacecraft_id: Optional[int] = None) -> float:
         """
         Returns the time as a decimal SCLK float.
         Requires the mission SCLK kernel.
@@ -333,7 +345,7 @@ class Time(object):
         else:
             raise TimeConversionError('Error converting {} into SCLKD value.'.format(self.to_utc()))
 
-    def to_gst(self, last_local_midnight_time, spacecraft_id=None):
+    def to_gst(self, last_local_midnight_time: 'Time', spacecraft_id: Optional[int] = None) -> int:
         """
         Converts the time object to a GST (generic sol time) integer: the
         difference in SCLK seconds from the last local midnight, mod 88775.
@@ -347,7 +359,7 @@ class Time(object):
                           - last_local_midnight_time.to_sclkd(spacecraft_id=spacecraft_id))
                          % Time.GST_SECONDS_PER_SOL))
 
-    def to_sols(self):
+    def to_sols(self) -> int:
         """
         Returns the current LMST sol number.
 
@@ -355,7 +367,7 @@ class Time(object):
         """
         return int(time_globals.LMST_REGEX.match(self.to_lmst()).group('sol'))
 
-    def to_fractional_sols(self):
+    def to_fractional_sols(self) -> float:
         """
         Returns the sol number as a float whose decimal is the LMST time of day
         as a fraction of a Mars day.
@@ -368,7 +380,7 @@ class Time(object):
         return self.to_sols() + Time.__time_of_day_to_fractional_day(
             Duration(lmst_time_of_day))
 
-    def to_et(self):
+    def to_et(self) -> float:
         """
         Returns the Ephemeris Time (TDB) seconds past J2000.
 
@@ -376,7 +388,7 @@ class Time(object):
         """
         return self.et
 
-    def to_tai(self):
+    def to_tai(self) -> float:
         """
         Returns TAI seconds past J2000 as a float.
 
@@ -387,7 +399,7 @@ class Time(object):
 
         return self.tai
 
-    def to_gps(self, precision=None):
+    def to_gps(self, precision: Optional[int] = None) -> str:
         """
         Returns the GPS time as a string in the UTC format. GPS time has epoch
         1980-006T00:00:00 and does not include leap seconds, so it is computed
@@ -401,7 +413,7 @@ class Time(object):
 
         return Time(gps_epoch_dt + gps_timedelta).__to_utc_format__(precision)
 
-    def to_gps_seconds(self):
+    def to_gps_seconds(self) -> float:
         """
         Returns GPS seconds (seconds past the GPS epoch, without leap seconds).
 
@@ -410,7 +422,7 @@ class Time(object):
         tai_at_gps_epoch = Time(GPST_EPOCH).to_tai()  # a large negative number
         return self.to_tai() - tai_at_gps_epoch
 
-    def to_scet(self, precision=None):
+    def to_scet(self, precision: Optional[int] = None) -> str:
         """
         Returns the SCET time as a UTC formatted string.
 
@@ -419,7 +431,7 @@ class Time(object):
         """
         return self.to_utc(precision=precision)
 
-    def to_ert(self, spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def to_ert(self, spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> str:
         """
         Returns the time converted to Earth received time as a UTC string
         (SCET + downleg). Requires spacecraft SPK kernels.
@@ -432,7 +444,7 @@ class Time(object):
         """
         return (self + Time.downleg(self, 'SCET', spacecraft_id, body_id)).to_utc()
 
-    def to_ett(self, spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def to_ett(self, spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> str:
         """
         Returns the time converted to Earth transmit time as a UTC string
         (SCET - upleg). Requires spacecraft SPK kernels.
@@ -445,7 +457,7 @@ class Time(object):
         """
         return (self - Time.upleg(self, 'SCET', spacecraft_id, body_id)).to_utc()
 
-    def to_datetime(self):
+    def to_datetime(self) -> datetime:
         """
         Returns a datetime object representing the UTC time. If the time falls
         on a leap second the returned datetime is 1 second before it (datetime
@@ -458,7 +470,7 @@ class Time(object):
         except ValueError:
             return Time.__utc_to_datetime((self - Duration(1)).to_utc())
 
-    def to_date(self):
+    def to_date(self) -> date:
         """
         Returns the time as a datetime.date object.
 
@@ -466,7 +478,7 @@ class Time(object):
         """
         return self.to_datetime().date()
 
-    def to_pt(self):
+    def to_pt(self) -> str:
         """
         Returns the time string in the America/Los_Angeles time zone.
 
@@ -474,7 +486,7 @@ class Time(object):
         """
         return self.to_timezone(PACIFIC_TIME_ZONE)
 
-    def to_pst(self):
+    def to_pst(self) -> str:
         """
         Returns the time string in the GMT-8 time zone.
 
@@ -482,7 +494,7 @@ class Time(object):
         """
         return self.to_timezone(PST_TIME_ZONE)
 
-    def to_pdt(self):
+    def to_pdt(self) -> str:
         """
         Returns the time string in the GMT-7 time zone.
 
@@ -490,7 +502,7 @@ class Time(object):
         """
         return self.to_timezone(PDT_TIME_ZONE)
 
-    def to_indian_std_time(self):
+    def to_indian_std_time(self) -> str:
         """
         Returns the time string in the Asia/Kolkata time zone.
 
@@ -498,7 +510,7 @@ class Time(object):
         """
         return self.to_timezone(ISRO_TIME_ZONE)
 
-    def to_timezone(self, timezone_name):
+    def to_timezone(self, timezone_name: str) -> str:
         """
         Returns the time string in the input time zone.
 
@@ -509,7 +521,7 @@ class Time(object):
         offset = Time.__get_timezone_offset(self, timezone_name)
         return (self + offset).__to_utc_format__()
 
-    def to_utc_strftime(self, time_format_string):
+    def to_utc_strftime(self, time_format_string: str) -> str:
         """
         Returns the UTC time formatted with a datetime strftime format string.
 
@@ -518,7 +530,7 @@ class Time(object):
         """
         return self.to_datetime().strftime(time_format_string)
 
-    def to_lmst_strftime(self, time_format_string, lmst_sclk_id=None):
+    def to_lmst_strftime(self, time_format_string: str, lmst_sclk_id: Optional[int] = None) -> str:
         """
         Returns the LMST time formatted based on the input format string.
         Input format string should match the standard python {} .format, with
@@ -542,7 +554,7 @@ class Time(object):
         return time_format_string.format(sol_number, hours, minutes, seconds)
 
     @staticmethod
-    def set_spacecraft_id(spacecraft_id):
+    def set_spacecraft_id(spacecraft_id: int) -> None:
         """
         Updates the default SPACECRAFT_ID.
 
@@ -552,7 +564,7 @@ class Time(object):
         Time.SPACECRAFT_ID = spacecraft_id
 
     @staticmethod
-    def set_lmst_sclk_id(lmst_sclk_id):
+    def set_lmst_sclk_id(lmst_sclk_id: int) -> None:
         """
         Updates the default LMST_SCLK_ID used for LMST conversions.
 
@@ -562,7 +574,7 @@ class Time(object):
         Time.LMST_SCLK_ID = lmst_sclk_id
 
     @staticmethod
-    def set_spacecraft_id_and_lmst_id(spacecraft_id):
+    def set_spacecraft_id_and_lmst_id(spacecraft_id: int) -> None:
         """
         Sets the spacecraft ID and sets the LMST SCLK ID to the spacecraft id
         followed by 900.
@@ -574,7 +586,7 @@ class Time(object):
         Time.LMST_SCLK_ID = int(str(spacecraft_id) + '900')
 
     @staticmethod
-    def set_lmst_epoch(epoch_time, lmst_sclk_id=None, mars_time_scale=None):
+    def set_lmst_epoch(epoch_time: TimeValue, lmst_sclk_id: Optional[int] = None, mars_time_scale: Optional[float] = None) -> None:
         """
         Configures the linear LMST model so LMST conversions work without an
         LMST SCLK kernel: LMST is computed as elapsed time since the sol-0
@@ -594,7 +606,7 @@ class Time(object):
         LMST_EPOCH_TO_SCID_DICT.pop(resolved_id, None)
 
     @staticmethod
-    def set_comparison_precision(precision):
+    def set_comparison_precision(precision: Duration) -> None:
         """
         Updates the default time precision used for comparisons.
 
@@ -605,7 +617,7 @@ class Time(object):
         Time.COMPARISON_PRECISION = precision - min([precision / 1000, Duration(1)])
 
     @staticmethod
-    def set_output_decimal_precision(precision):
+    def set_output_decimal_precision(precision: int) -> None:
         """
         Sets the default number of decimals for output strings (can be negative).
 
@@ -614,7 +626,7 @@ class Time(object):
         Time.OUTPUT_DECIMAL_PRECISION = precision
 
     @staticmethod
-    def set_lmst_fractional_part(lmst_fractional_part):
+    def set_lmst_fractional_part(lmst_fractional_part: int) -> None:
         """
         Sets the integer count of sub-second ticks used when converting LMST
         strings to SCLK form.
@@ -624,7 +636,7 @@ class Time(object):
         Time.LMST_FRACTIONAL_PART = lmst_fractional_part
 
     @staticmethod
-    def owlt(et, target_id, direction, observer_id):
+    def owlt(et: float, target_id: int, direction: str, observer_id: int) -> Duration:
         """
         Returns the OWLT between the target and observer at the given ET.
         Requires SPK kernels.
@@ -642,7 +654,7 @@ class Time(object):
         return Duration(_spice.owlt_seconds(et, target_id, direction, observer_id))
 
     @staticmethod
-    def rtlt(time, time_reference='SCET', spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def rtlt(time: 'Time', time_reference: str = 'SCET', spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> Duration:
         """
         Returns the round trip light time from the spacecraft to the body.
         Requires SPK kernels.
@@ -660,7 +672,7 @@ class Time(object):
         return downleg + upleg
 
     @staticmethod
-    def downleg(time, time_reference='SCET', spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def downleg(time: 'Time', time_reference: str = 'SCET', spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> Duration:
         """
         Returns the OWLT from the spacecraft to the body. Requires SPK kernels.
 
@@ -674,7 +686,7 @@ class Time(object):
         return Time.__downleg_et(time.to_et(), time_reference, Time.get_spacecraft_id(spacecraft_id), body_id)
 
     @staticmethod
-    def upleg(time, time_reference='SCET', spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def upleg(time: 'Time', time_reference: str = 'SCET', spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> Duration:
         """
         Returns the OWLT from the body to the spacecraft. Requires SPK kernels.
 
@@ -688,7 +700,7 @@ class Time(object):
         return Time.__upleg_et(time.to_et(), time_reference, Time.get_spacecraft_id(spacecraft_id), body_id)
 
     @staticmethod
-    def from_ert(time_of_unknown_type, spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def from_ert(time_of_unknown_type: TimeValue, spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> 'Time':
         """
         Converts an ERT time to a Time object representing SCET.
         Requires SPK kernels.
@@ -702,7 +714,7 @@ class Time(object):
         return t - Time.downleg(t, 'ERT', spacecraft_id, body_id)
 
     @staticmethod
-    def from_ett(time_of_unknown_type, spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def from_ett(time_of_unknown_type: TimeValue, spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> 'Time':
         """
         Converts an ETT time to a Time object representing SCET.
         Requires SPK kernels.
@@ -716,7 +728,7 @@ class Time(object):
         return t + Time.upleg(t, 'ETT', spacecraft_id, body_id)
 
     @staticmethod
-    def from_fractional_sols(fractional_sols):
+    def from_fractional_sols(fractional_sols: float) -> 'Time':
         """
         Converts a fractional number of sols since the landing epoch to a Time.
 
@@ -731,7 +743,7 @@ class Time(object):
         return Time(lmst_string)
 
     @staticmethod
-    def from_tai(tai):
+    def from_tai(tai: float) -> 'Time':
         """
         Converts TAI seconds past J2000 to a Time object.
 
@@ -741,7 +753,7 @@ class Time(object):
         return Time(Time.tai2et(tai))
 
     @staticmethod
-    def from_gps(gps):
+    def from_gps(gps: str) -> 'Time':
         """
         Converts a GPST string into a Time object.
 
@@ -754,7 +766,7 @@ class Time(object):
         return Time(GPST_EPOCH) + Duration(tai_seconds_offset)
 
     @staticmethod
-    def from_gps_seconds(gps_seconds):
+    def from_gps_seconds(gps_seconds: float) -> 'Time':
         """
         Converts GPS seconds to a Time object.
 
@@ -765,7 +777,7 @@ class Time(object):
         return Time.from_tai(gps_seconds + tai_at_gps_epoch)
 
     @staticmethod
-    def from_sclkd(sclkd, spacecraft_id=None):
+    def from_sclkd(sclkd: float, spacecraft_id: Optional[int] = None) -> 'Time':
         """
         Converts a decimal SCLK float to a Time object.
         Requires the mission SCLK kernel.
@@ -788,7 +800,7 @@ class Time(object):
             raise TimeFormatError('Error parsing SCLKD value {}. Value needed to be a float.'.format(sclkd))
 
     @staticmethod
-    def from_sclk(sclk, spacecraft_id=None):
+    def from_sclk(sclk: str, spacecraft_id: Optional[int] = None) -> 'Time':
         """
         Converts a SCLK string to a Time object.
         Requires the mission SCLK kernel.
@@ -802,7 +814,7 @@ class Time(object):
         return Time(_spice.sclk_string_to_et(Time.get_spacecraft_id(spacecraft_id), sclk))
 
     @staticmethod
-    def from_lmst(lmst_string, lmst_sclk_id=None):
+    def from_lmst(lmst_string: str, lmst_sclk_id: Optional[int] = None) -> 'Time':
         """
         Converts an LMST string into a Time object.
         Uses the loaded LMST SCLK kernel, or the linear LMST model if one has
@@ -829,7 +841,7 @@ class Time(object):
             raise
 
     @staticmethod
-    def from_ltst(ltst, spacecraft_id=None, lmst_sclk_id=None):
+    def from_ltst(ltst: str, spacecraft_id: Optional[int] = None, lmst_sclk_id: Optional[int] = None) -> 'Time':
         """
         Converts an LTST string to a Time object with ~1 second accuracy.
         Requires kernels (LTST depends on the spacecraft's Mars longitude).
@@ -891,7 +903,7 @@ class Time(object):
         return lmst1 - (input_ltst_diff * avg_mars_sec)
 
     @staticmethod
-    def from_gst(gst_seconds, sol, last_local_midnight_time, last_local_midnight_sol, spacecraft_id=None):
+    def from_gst(gst_seconds: int, sol: int, last_local_midnight_time: 'Time', last_local_midnight_sol: int, spacecraft_id: Optional[int] = None) -> 'Time':
         """
         Converts a GST (Generic Sol Time) number of seconds to a Time object.
 
@@ -911,7 +923,7 @@ class Time(object):
             spacecraft_id=spacecraft_id)
 
     @staticmethod
-    def from_timezone(time_of_unknown_type, timezone_name):
+    def from_timezone(time_of_unknown_type: TimeValue, timezone_name: str) -> 'Time':
         """
         Converts a time in the input timezone to a UTC Time object.
 
@@ -925,7 +937,7 @@ class Time(object):
         return time_object - offset
 
     @staticmethod
-    def from_pt(time_of_unknown_type):
+    def from_pt(time_of_unknown_type: TimeValue) -> 'Time':
         """
         Converts a time in the America/Los_Angeles time zone to a UTC Time object.
 
@@ -935,7 +947,7 @@ class Time(object):
         return Time.from_timezone(time_of_unknown_type, PACIFIC_TIME_ZONE)
 
     @staticmethod
-    def from_pst(time_of_unknown_type):
+    def from_pst(time_of_unknown_type: TimeValue) -> 'Time':
         """
         Converts a time in the GMT-8 time zone to a UTC Time object.
 
@@ -945,7 +957,7 @@ class Time(object):
         return Time.from_timezone(time_of_unknown_type, PST_TIME_ZONE)
 
     @staticmethod
-    def from_pdt(time_of_unknown_type):
+    def from_pdt(time_of_unknown_type: TimeValue) -> 'Time':
         """
         Converts a time in the GMT-7 time zone to a UTC Time object.
 
@@ -955,7 +967,7 @@ class Time(object):
         return Time.from_timezone(time_of_unknown_type, PDT_TIME_ZONE)
 
     @staticmethod
-    def from_iso_week_day(year, week_num, day_num):
+    def from_iso_week_day(year: int, week_num: int, day_num: int) -> 'Time':
         """
         Converts an ISO year, week number (first week is 1) and day number
         (Monday is 1) to a Time object.
@@ -969,7 +981,7 @@ class Time(object):
         return Time(d + timedelta(weeks=week_num - 1, days=day_num - d.weekday() - 1))
 
     @staticmethod
-    def load_kernel(kernel):
+    def load_kernel(kernel: str) -> None:
         """
         Loads an individual spice kernel. Loading a leapseconds kernel also
         updates the pure-Python leap second table.
@@ -980,7 +992,7 @@ class Time(object):
         _spice.load_kernel(kernel)
 
     @staticmethod
-    def load_kernels(kernel_list):
+    def load_kernels(kernel_list: KernelList) -> None:
         """
         Loads a list of kernels. See load_kernel.
 
@@ -989,7 +1001,7 @@ class Time(object):
         _spice.load_kernels(kernel_list)
 
     @staticmethod
-    def reload_kernels(kernel_list):
+    def reload_kernels(kernel_list: KernelList) -> None:
         """
         Unloads all kernels and loads the input kernel list.
 
@@ -998,7 +1010,7 @@ class Time(object):
         _spice.reload_kernels(kernel_list)
 
     @staticmethod
-    def unload_kernel(kernel, unload_basename=True, error_if_not_found=False):
+    def unload_kernel(kernel: str, unload_basename: bool = True, error_if_not_found: bool = False) -> None:
         """
         Unloads a single kernel by path, or by file basename if unload_basename
         is set. Unloading the active leapseconds kernel reverts the pure-Python
@@ -1012,7 +1024,7 @@ class Time(object):
         _spice.unload_kernel(kernel, unload_basename, error_if_not_found)
 
     @staticmethod
-    def unload_kernels(kernel_list, unload_basename=True, error_if_not_found=False):
+    def unload_kernels(kernel_list: KernelList, unload_basename: bool = True, error_if_not_found: bool = False) -> None:
         """
         Unloads a list of kernels. See unload_kernel.
 
@@ -1023,7 +1035,7 @@ class Time(object):
         _spice.unload_kernels(kernel_list, unload_basename, error_if_not_found)
 
     @staticmethod
-    def unload_all_kernels(type='ALL'):
+    def unload_all_kernels(type: str = 'ALL') -> None:
         """
         Unloads all spice kernels of the input type. Default is ALL.
 
@@ -1033,7 +1045,7 @@ class Time(object):
         _spice.unload_all_kernels(type)
 
     @staticmethod
-    def get_all_loaded_kernels(type='ALL'):
+    def get_all_loaded_kernels(type: str = 'ALL') -> List[str]:
         """
         Returns a list of all currently loaded kernels.
 
@@ -1042,7 +1054,7 @@ class Time(object):
         return _spice.get_all_loaded_kernels(type)
 
     @staticmethod
-    def get_all_loaded_kernels_with_types(type='ALL'):
+    def get_all_loaded_kernels_with_types(type: str = 'ALL') -> List[Dict[str, str]]:
         """
         Returns a list of dicts with the path and type of each loaded kernel.
 
@@ -1051,7 +1063,7 @@ class Time(object):
         return _spice.get_all_loaded_kernels_with_types(type)
 
     @staticmethod
-    def get_spacecraft_id(override_spacecraft_id=None):
+    def get_spacecraft_id(override_spacecraft_id: Optional[int] = None) -> Optional[int]:
         """
         Returns the default spacecraft ID, or the input value if one is given.
 
@@ -1064,7 +1076,7 @@ class Time(object):
         return Time.SPACECRAFT_ID
 
     @staticmethod
-    def get_lmst_sclk_id(override_lmst_sclk_id=None):
+    def get_lmst_sclk_id(override_lmst_sclk_id: Optional[int] = None) -> Optional[int]:
         """
         Returns the default LMST SCLK ID, or the input value if one is given.
 
@@ -1077,7 +1089,7 @@ class Time(object):
         return Time.LMST_SCLK_ID
 
     @staticmethod
-    def get_time_output_precision(override_time_decimal_precision=None):
+    def get_time_output_precision(override_time_decimal_precision: Optional[int] = None) -> int:
         """
         Returns the default output decimal precision, or the input value if one
         is given.
@@ -1091,7 +1103,7 @@ class Time(object):
         return Time.OUTPUT_DECIMAL_PRECISION
 
     @staticmethod
-    def get_sclk_fractional_part(spacecraft_id=None):
+    def get_sclk_fractional_part(spacecraft_id: Optional[int] = None) -> float:
         """
         Returns the SCLK fractional part (sub-second ticks) from the SCLK kernel.
 
@@ -1101,7 +1113,7 @@ class Time(object):
         return _spice.get_sclk_fractional_part(Time.get_spacecraft_id(spacecraft_id))
 
     @staticmethod
-    def get_lmst_epoch(lmst_sclk_id=None):
+    def get_lmst_epoch(lmst_sclk_id: Optional[int] = None) -> 'Time':
         """
         Returns a Time object representing Sol-0000M00:00:00.
 
@@ -1115,7 +1127,7 @@ class Time(object):
         return LMST_EPOCH_TO_SCID_DICT[updated_lmst_sclk_id]
 
     @staticmethod
-    def et2tai(et):
+    def et2tai(et: float) -> float:
         """
         Converts ET (TDB) seconds past J2000 to TAI seconds past J2000.
 
@@ -1125,7 +1137,7 @@ class Time(object):
         return _leapseconds.et2tai(et)
 
     @staticmethod
-    def tai2et(tai):
+    def tai2et(tai: float) -> float:
         """
         Converts TAI seconds past J2000 to ET (TDB) seconds past J2000.
 
@@ -1135,7 +1147,7 @@ class Time(object):
         return _leapseconds.tai2et(tai)
 
     @staticmethod
-    def now():
+    def now() -> 'Time':
         """
         Returns the current time as a Time object.
 
@@ -1144,7 +1156,7 @@ class Time(object):
         return Time(datetime.now(timezone.utc).replace(tzinfo=None))
 
     @staticmethod
-    def strptime(time_string, time_format_string):
+    def strptime(time_string: str, time_format_string: str) -> 'Time':
         """
         Parses a time string with a datetime.strptime format string.
 
@@ -1155,7 +1167,7 @@ class Time(object):
         return Time(datetime.strptime(time_string, time_format_string))
 
     @staticmethod
-    def __calculate_et(time_of_unknown_type):
+    def __calculate_et(time_of_unknown_type: TimeValue) -> float:
         """Converts the constructor input (string, datetime, date, number, Time,
         or None) to ET seconds past J2000."""
         if isinstance(time_of_unknown_type, str):
@@ -1201,7 +1213,7 @@ class Time(object):
                     "but was:\n{}".format(time_of_unknown_type))
 
     @staticmethod
-    def __parse_utc_string(time_string):
+    def __parse_utc_string(time_string: str) -> float:
         """Parses a UTC/TDB/TDT string to ET with the pure-Python parser,
         falling back to spice.str2et (if a leapseconds kernel is loaded in
         SPICE) for exotic formats outside the supported grammar."""
@@ -1215,12 +1227,12 @@ class Time(object):
                 raise TimeFormatError(pure_parser_error)
 
     @staticmethod
-    def __time_of_day_to_fractional_day(time_of_day):
+    def __time_of_day_to_fractional_day(time_of_day: Duration) -> float:
         """Converts a time of day duration to a fraction of a day."""
         return time_of_day.to_seconds() / time_globals.SECONDS_PER_DAY
 
     @staticmethod
-    def __get_timezone_offset(time, timezone_name):
+    def __get_timezone_offset(time: 'Time', timezone_name: str) -> Duration:
         """Returns the UTC offset of the input time zone at the input time.
 
         :type time: Time
@@ -1236,7 +1248,7 @@ class Time(object):
         return Duration(aware_utc.astimezone(tz).utcoffset().total_seconds())
 
     @staticmethod
-    def __downleg_et(et, time_reference='SCET', spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def __downleg_et(et: float, time_reference: str = 'SCET', spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> Duration:
         """OWLT from the spacecraft to the body; the direction of the SPICE
         call depends on whether the ET represents SCET or ERT/ETT."""
         updated_spacecraft_id = Time.get_spacecraft_id(spacecraft_id)
@@ -1252,7 +1264,7 @@ class Time(object):
                                       'SCET, ERT, or ETT.'.format(time_reference))
 
     @staticmethod
-    def __upleg_et(et, time_reference='SCET', spacecraft_id=None, body_id=time_globals.EARTH_NAIF_ID):
+    def __upleg_et(et: float, time_reference: str = 'SCET', spacecraft_id: Optional[int] = None, body_id: int = time_globals.EARTH_NAIF_ID) -> Duration:
         """OWLT from the body to the spacecraft; the direction of the SPICE
         call depends on whether the ET represents SCET or ERT/ETT."""
         updated_spacecraft_id = Time.get_spacecraft_id(spacecraft_id)
@@ -1268,7 +1280,7 @@ class Time(object):
                                       'SCET, ERT, or ETT.'.format(time_reference))
 
     @staticmethod
-    def __utc_to_datetime(utc):
+    def __utc_to_datetime(utc: str) -> datetime:
         """Converts a UTC ISOD string to a datetime object."""
         try:
             return datetime.strptime(utc, time_globals.UTC_FMT_FULL)
@@ -1276,7 +1288,7 @@ class Time(object):
             return datetime.strptime(utc, time_globals.UTC_FMT_TRUNCATED)
 
     @staticmethod
-    def __get_year_time(input_time):
+    def __get_year_time(input_time: 'Time') -> 'Time':
         """Returns the start of the input time's year as a Time object."""
         regex_match = re.search(time_globals.UTC_EXACT_REGEX, input_time.to_utc())
         return Time('{}-001T00:00:00'.format(regex_match.group('year')))
