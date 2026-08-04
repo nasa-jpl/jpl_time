@@ -142,9 +142,6 @@ PST_TIME_ZONE = 'Etc/GMT+8'
 PDT_TIME_ZONE = 'Etc/GMT+7'
 ISRO_TIME_ZONE = 'Asia/Kolkata'
 
-EPOCH_RELATIVE_REGEX_STRING = '(?P<epoch_name>[a-zA-Z]+\\w*)\\s*(?P<relative_sign>[+-])\\s*(?P<offset>' + time_globals.DURATION_REGEX_STRING + ')'
-EPOCH_RELATIVE_REGEX        = re.compile(EPOCH_RELATIVE_REGEX_STRING, re.VERBOSE)
-
 GPST_EPOCH = '1980-006T00:00:00'
 ET_EPOCH = '2000-001T11:58:55.816'
 DEFAULT_REFERENCE_TIME = '2020-001T00:00:00'
@@ -2460,7 +2457,7 @@ class EpochRelativeTime(Time):
         for epoch_name, epoch_value in epoch_names_and_values.items():
             if epoch_name in cls.__epochs__:
                 modified_epochs.append(epoch_name)
-            if re.match(EPOCH_RELATIVE_REGEX, epoch_value.strip()):
+            if re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip()):
                 cls.add_epoch(epoch_name, EpochRelativeTime(epoch_value))
             else:
                 cls.add_epoch(epoch_name, Time(epoch_value))
@@ -2489,7 +2486,7 @@ class EpochRelativeTime(Time):
                     elif modified_line[:7] == '"const"':
                         if reached_key:
                             epoch_value = modified_line[7:].strip()
-                            regex_match = re.match(EPOCH_RELATIVE_REGEX, epoch_value.strip())
+                            regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip())
                             if regex_match:
                                 # Confirm the epoch-relative epoch is of valid form and can be resolved
                                 # will throw an error if not
@@ -2626,7 +2623,7 @@ class EpochRelativeTime(Time):
         :type known_epochs: dict_keys
         :rtype: tuple
         """
-        regex_match = re.match(EPOCH_RELATIVE_REGEX, time_string.strip())
+        regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, time_string.strip())
         if regex_match:
             epoch_name = regex_match.group('epoch_name')
             sign = regex_match.group('relative_sign')
