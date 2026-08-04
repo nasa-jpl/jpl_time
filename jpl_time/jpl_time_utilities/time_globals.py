@@ -55,7 +55,7 @@ SPICE_LMST_REGEX_STRING = \
     '(?P<sec>\d+):' \
     '(?P<subsec>\d+)'
 
-EPOCH_RELATIVE_REGEX_STRING = '(?P<epoch_name>\\w+)\\s*(?P<relative_sign>[+-])\\s*(?P<offset>' + DURATION_REGEX_STRING + ')'
+EPOCH_RELATIVE_REGEX_STRING = '(?P<epoch_name>[a-zA-Z]+\\w*)\\s*(?P<relative_sign>[+-])\\s*(?P<offset>' + DURATION_REGEX_STRING + ')'
 
 SCLK_FLOAT_REGEX_STRING = '(?P<seconds>\d+)\.(?P<subsec>\d+)'
 SCLK_REGEX_STRING = '\d\/(?P<seconds>\d+)(-|\\.|:|,|\\s)(?P<fraction>\d+)'
