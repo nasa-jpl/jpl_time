@@ -59,12 +59,21 @@ M2020_LSK = os.path.join(INPUTS, 'm2020_dev_kernels', 'm2020.tls')
 M2020_CHRONOS_FILE = os.path.join(INPUTS, 'chronos_config_files', 'chronos.m2020_multiple_paths')
 INSIGHT_CHRONOS_FILE = os.path.join(INPUTS, 'chronos_config_files', 'chronos.insight_test')
 
+def _is_lfs_pointer(path):
+    """The kernels are stored in git-lfs; without 'git lfs pull' a checkout
+    contains small pointer text files instead of the real kernels."""
+    try:
+        return os.path.getsize(path) < 512 and open(path, 'rb').read(12) == b'version http'
+    except OSError:
+        return False
+
+
 _ALL_KERNELS = M2020_KERNELS + M2020_GST_KERNELS + MSL_KERNELS + NSYT_KERNELS + PSYCHE_KERNELS
-KERNELS_AVAILABLE = all(os.path.isfile(k) for k in _ALL_KERNELS)
+KERNELS_AVAILABLE = all(os.path.isfile(k) and not _is_lfs_pointer(k) for k in _ALL_KERNELS)
 
 # marker for tests that need the SPICE kernels in test/inputs
 requires_kernels = pytest.mark.skipif(
-    not KERNELS_AVAILABLE, reason='SPICE kernels in test/inputs are not available')
+    not KERNELS_AVAILABLE, reason='SPICE kernels in test/inputs are not available (git lfs pull needed?)')
 
 
 def _reset_mission_state():

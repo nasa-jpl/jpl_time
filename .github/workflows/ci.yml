@@ -2,11 +2,33 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
 
 jobs:
+  # the test kernels live in git-lfs (~0.5 GB); download them once per content
+  # change and share via the actions cache so matrix jobs never re-download
+  lfs-kernels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute LFS content key
+        run: git lfs ls-files -l -I "test/inputs/**" | cut -d' ' -f1 | sort > .lfs-ids
+
+      - name: Cache LFS objects
+        id: lfs-cache
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-inputs-${{ hashFiles('.lfs-ids') }}
+
+      - name: Download kernels on cache miss
+        if: steps.lfs-cache.outputs.cache-hit != 'true'
+        run: git lfs pull -I "test/inputs/**"
+
   test:
+    needs: lfs-kernels
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -14,6 +36,18 @@ jobs:
         python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
+
+      - name: Compute LFS content key
+        run: git lfs ls-files -l -I "test/inputs/**" | cut -d' ' -f1 | sort > .lfs-ids
+
+      - name: Restore LFS objects
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-inputs-${{ hashFiles('.lfs-ids') }}
+
+      - name: Materialize kernels
+        run: git lfs pull -I "test/inputs/**"
 
       - uses: actions/setup-python@v5
         with:

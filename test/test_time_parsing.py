@@ -10,6 +10,8 @@ import pytest
 
 from jpl_time import Time, TimeFormatError
 
+from conftest import requires_kernels
+
 
 class TestConstructorTypes:
     def test_from_et_number(self, no_kernels):
@@ -125,6 +127,7 @@ class TestIsoWeekDay:
 
 
 class TestSpiceFallback:
+    @requires_kernels
     def test_exotic_format_uses_spice_when_lsk_loaded(self, lsk_only):
         # weekday prefixes are not part of the pure-Python grammar but SPICE
         # accepts them, so they still parse when a leapseconds kernel is loaded
