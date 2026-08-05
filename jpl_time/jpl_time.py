@@ -2408,6 +2408,16 @@ class EpochRelativeTime(Time):
     to do comparisons or geometric calculations.
     """
     __epochs__ = {}
+    __parents__ = {}
+
+    @classmethod
+    def _register_parent_epoch(cls, epoch_name, epoch_time):
+        if isinstance(epoch_time, EpochRelativeTime):
+            parent_epoch_name = epoch_time.epoch_name
+            if parent_epoch_name in cls.__parents__:
+                cls.__parents__[parent_epoch_name].append(epoch_name)
+            else:
+                cls.__parents__[parent_epoch_name] = [epoch_name]
 
     @classmethod
     def add_epoch(cls, epoch_name, epoch_time):
@@ -2420,6 +2430,7 @@ class EpochRelativeTime(Time):
         :param epoch_time: Time object associated with this epoch name
         """
         cls.__epochs__[epoch_name] = epoch_time
+        cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
     def set_epochs(cls, new_epochs):
@@ -2430,6 +2441,8 @@ class EpochRelativeTime(Time):
         :param new_epochs: dict of epochs
         """
         cls.__epochs__ = new_epochs
+        for epoch_name, epoch_time in cls.__epochs__.items():
+            cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
     def add_all_from_epoch_cvf(cls, filepath_cvf):
@@ -2444,7 +2457,10 @@ class EpochRelativeTime(Time):
         for epoch_name, epoch_value in epoch_names_and_values.items():
             if epoch_name in cls.__epochs__:
                 modified_epochs.append(epoch_name)
-            cls.add_epoch(epoch_name, Time(epoch_value))
+            if re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip()):
+                cls.add_epoch(epoch_name, EpochRelativeTime(epoch_value))
+            else:
+                cls.add_epoch(epoch_name, Time(epoch_value))
         return modified_epochs
 
     @classmethod
@@ -2456,7 +2472,6 @@ class EpochRelativeTime(Time):
         :return: A dict of epoch names to string epoch values - will need to be cast to Time objects by calling function
         """
         epoch_dict = {}
-
         epoch_name = None
 
         # throws IOError if unable to read
@@ -2471,6 +2486,11 @@ class EpochRelativeTime(Time):
                     elif modified_line[:7] == '"const"':
                         if reached_key:
                             epoch_value = modified_line[7:].strip()
+                            regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, epoch_value.strip())
+                            if regex_match:
+                                # Confirm the epoch-relative epoch is of valid form and can be resolved
+                                # will throw an error if not
+                                EpochRelativeTime.parse_epoch_relative_string(epoch_value, epoch_dict.keys() | EpochRelativeTime.__epochs__.keys())
                             epoch_dict[epoch_name] = epoch_value
                             reached_key = False
                         else:
@@ -2521,7 +2541,10 @@ class EpochRelativeTime(Time):
 
         for epoch_name, epoch_value in epoch_items:
             output_string = output_string + '/' + epoch_name + '\n'
-            output_string = output_string + '\"const\" ' + epoch_value.to_utc(6) + '\n'
+            if isinstance(epoch_value, EpochRelativeTime):
+                output_string = output_string + '\"const\" ' + epoch_value.to_string(6) + '\n'
+            else:
+                output_string = output_string + '\"const\" ' + epoch_value.to_utc(6) + '\n'
             output_string = output_string + '\n'
 
         output_string = output_string + '$$EOF\n\n'
@@ -2534,7 +2557,11 @@ class EpochRelativeTime(Time):
         :type epoch_name: str
         :param epoch_name: epoch name to remove
         """
+        if epoch_name in cls.__parents__:
+            for child in cls.__parents__[epoch_name]:
+                cls.remove_epoch(child)
         cls.__epochs__.pop(epoch_name, None)
+        cls.__parents__.pop(epoch_name, None)
 
     @classmethod
     def is_epoch_defined(cls, epoch_name):
@@ -2556,7 +2583,8 @@ class EpochRelativeTime(Time):
 
     def __init__(self, *args):
         if len(args) < 2:
-            self.epoch_name, self.offset = EpochRelativeTime.__parse_epoch_relative_string(args[0])
+            self.epoch_name, self.offset\
+                = EpochRelativeTime.parse_epoch_relative_string(args[0], EpochRelativeTime.__epochs__.keys())
         else:
             self.epoch_name = args[0]
             self.offset = args[1]
@@ -2588,10 +2616,11 @@ class EpochRelativeTime(Time):
         return self.epoch_name + sign + self.offset.abs().to_string(Duration.get_duration_decimal_precision(precision))
 
     @classmethod
-    def __parse_epoch_relative_string(cls, time_string):
+    def parse_epoch_relative_string(cls, time_string, known_epochs):
         """
         Parses an input string into an epoch name and offset Duration. Not meant for use outside of this class.
         :type time_string: str
+        :type known_epochs: dict_keys
         :rtype: tuple
         """
         regex_match = re.match(time_globals.EPOCH_RELATIVE_REGEX, time_string.strip())
@@ -2600,9 +2629,9 @@ class EpochRelativeTime(Time):
             sign = regex_match.group('relative_sign')
             offset = Duration(regex_match.group('offset'))
 
-            if epoch_name not in cls.__epochs__:
+            if epoch_name not in known_epochs:
                 raise EpochRelativeTimeError('Could not create epoch-relative time ' + time_string + ' since epoch ' + epoch_name
-                                 + ' was not found in list of defined epochs: ' + ','.join(cls.__epochs__.keys()))
+                                 + ' was not found in list of defined epochs: ' + ','.join(known_epochs))
 
             coefficient = -1 if (sign == '-') else 1
             return epoch_name, offset * coefficient

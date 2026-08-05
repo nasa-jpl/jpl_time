@@ -748,11 +748,13 @@ def test_get_epoch_cvf_string():
     EpochRelativeTime.add_epoch("hello_there", Time("2020-001T00:00:00"))
     EpochRelativeTime.add_epoch("third",       Time("2022-001T00:00:00"))
     EpochRelativeTime.add_epoch("gps_test",    Time("2021-001T00:00:00"))
+    EpochRelativeTime.add_epoch("relative",    EpochRelativeTime("third+07:42:00"))
 
-    cvf_string = EpochRelativeTime._get_epoch_cvf_string(['test', 'hello_there', 'gps_test'])
+    cvf_string = EpochRelativeTime._get_epoch_cvf_string(['test', 'hello_there', 'gps_test', 'relative'])
     assert "/hello_there\n\"const\" 2020-001T00:00:00" in cvf_string
     assert "/gps_test\n\"const\" 2021-001T00:00:00" in cvf_string
     assert cvf_string.index("test") < cvf_string.index("gps_test")
+    assert "/relative\n\"const\" third+07:42:00" in cvf_string
 
     cvf_string = EpochRelativeTime._get_epoch_cvf_string(header_in='MPST\n', sort_by_time=False)
     assert '/third\n' in cvf_string
@@ -768,6 +770,19 @@ def test_add_all_from_epoch_cvf():
     assert Time('2014-240T18:00:11') == Time(EpochRelativeTime('CRU_tv_003', Duration(0)))
     assert Time('2014-258T10:38:04') == Time(EpochRelativeTime('CRU_comm_002', Duration(0)))
     assert Time('2014-300T08:00:00') == Time(EpochRelativeTime('CRU_coast_004', Duration(0)))
+
+    epoch_file = os.path.join(os.path.dirname(__file__), 'inputs/cvf/yx302_SCI.r0.cvf')
+    EpochRelativeTime.add_all_from_epoch_cvf(epoch_file)
+    assert Time("2029-349T11:45:00") == Time(EpochRelativeTime("PB1_DLTERM_096", Duration(0)))
+    assert Time("2029-349T10:53:25") == Time(EpochRelativeTime("SPTG_NADIR_TURN", Duration(0)))
+    assert Time("2029-349T10:55:25") == Time(EpochRelativeTime("IMGA_POWER_ON", Duration(0)))
+    assert Time("2029-349T14:45:00") == Time(EpochRelativeTime("IMGA_CADENCE2_START", Duration(0)))
+
+    EpochRelativeTime.remove_epoch("PB1_DLTERM_096")
+    assert "PB1_DLTERM_096" not in EpochRelativeTime.get_epochs()
+    assert "SPTG_NADIR_TURN" not in EpochRelativeTime.get_epochs()
+    assert "IMGA_POWER_ON" not in EpochRelativeTime.get_epochs()
+    assert "IMGA_CADENCE2_START" not in EpochRelativeTime.get_epochs()
 
 
 def test_to_gst():
@@ -813,3 +828,31 @@ def test_from_gst():
 
     Time.set_comparison_precision(Duration(0.001))
     Time.reload_kernels(m2020_dev_kernels_for_test)
+
+
+def test_add_and_remove():
+    EpochRelativeTime.add_epoch("hello_there", Time("2020-001T00:00:00"))
+    assert "hello_there" in EpochRelativeTime.__epochs__
+    assert "hello_there" not in EpochRelativeTime.__parents__
+
+    EpochRelativeTime.add_epoch("relative1", EpochRelativeTime("hello_there+07:42:00"))
+    assert "relative1" in EpochRelativeTime.__epochs__
+    assert "hello_there" in EpochRelativeTime.__parents__
+    assert len(EpochRelativeTime.__parents__["hello_there"]) == 1
+
+    EpochRelativeTime.add_epoch("relative2", EpochRelativeTime("hello_there+10:00:00"))
+    assert "relative2" in EpochRelativeTime.__epochs__
+    assert len(EpochRelativeTime.__parents__["hello_there"]) == 2
+
+    EpochRelativeTime.add_epoch("relative_to_relative", EpochRelativeTime("relative1+05:00:00"))
+    assert "relative_to_relative" in EpochRelativeTime.__epochs__
+    assert "relative1" in EpochRelativeTime.__parents__
+    assert len(EpochRelativeTime.__parents__["relative1"]) == 1
+
+    EpochRelativeTime.remove_epoch("hello_there")
+    assert "hello_there" not in EpochRelativeTime.__epochs__
+    assert "hello_there" not in EpochRelativeTime.__parents__
+    assert "relative1" not in EpochRelativeTime.__epochs__
+    assert "relative1" not in EpochRelativeTime.__parents__
+    assert "relative2" not in EpochRelativeTime.__epochs__
+    assert "relative_to_relative" not in EpochRelativeTime.__epochs__
