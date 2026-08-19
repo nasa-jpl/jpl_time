@@ -1,64 +1,58 @@
 """
-Contains globals used for time and duration classes.
+Constants and compiled regular expressions shared by the time and duration classes.
 """
 
-from datetime import datetime
 import re
-
-__program__ = 'time_globals.py'
-__author__  = 'Forrest Ridenhour'
-__project__ = 'Mars2020'
-__version__ = '1.0'
-__dependencies__ = 'datetime'
-
+from datetime import datetime
 
 UTC_REGEX_STRING = \
-    '(?P<year>\d{4})-' \
-    '(?P<doy>\d\d?\d?)T' \
-    '(?P<hours>\d\d?):' \
-    '(?P<minutes>\d\d?):' \
-    '(?P<seconds>\d\d?)\.?' \
-    '(?P<decimal>(\d+))?'
+    r'(?P<year>\d{4})-' \
+    r'(?P<doy>\d\d?\d?)T' \
+    r'(?P<hours>\d\d?):' \
+    r'(?P<minutes>\d\d?):' \
+    r'(?P<seconds>\d\d?)\.?' \
+    r'(?P<decimal>(\d+))?'
 
 LMST_REGEX_STRING = \
-    '(Sol|sol|SOL)?-?\s*' \
-    '(?P<sol>\d+)' \
-    '(M|\s+)' \
-    '(?P<time_of_day>' \
-    '(?P<hours>[0-1][0-9]|[2][0-3]):' \
-    '(?P<minutes>[0-5][0-9]):' \
-    '(?P<seconds>[0-5][0-9])\.?' \
-    '(?P<decimal>(\d+))?)'
+    r'(Sol|sol|SOL)?-?\s*' \
+    r'(?P<sol>\d+)' \
+    r'(M|\s+)' \
+    r'(?P<time_of_day>' \
+    r'(?P<hours>[0-1][0-9]|[2][0-3]):' \
+    r'(?P<minutes>[0-5][0-9]):' \
+    r'(?P<seconds>[0-5][0-9])\.?' \
+    r'(?P<decimal>(\d+))?)'
 
 DURATION_REGEX_STRING = \
-    '(?P<sign>-)?' \
-    '(?:(?P<days>\d+)?T|T?)' \
-    '(?P<time_of_day>(?P<hours>\d+):' \
-    '(?P<minutes>\d+):' \
-    '(?P<full_seconds>' \
-    '(?P<seconds>\d+)' \
-    '(?:\.(?P<decimal>\d+))?))'
+    r'(?P<sign>-)?' \
+    r'(?:(?P<days>\d+)?T|T?)' \
+    r'(?P<time_of_day>(?P<hours>\d+):' \
+    r'(?P<minutes>\d+):' \
+    r'(?P<full_seconds>' \
+    r'(?P<seconds>\d+)' \
+    r'(?:\.(?P<decimal>\d+))?))'
 
 MARS_DURATION_REGEX_STRING = \
-    '(?P<sign>-)?' \
-    '(?P<sols>\d+)?M' \
-    '(?P<hours>\d+):' \
-    '(?P<minutes>\d+):' \
-    '(?P<seconds>\d+)' \
-    '(?:\.(?P<decimal>\d+))?'
+    r'(?P<sign>-)?' \
+    r'(?P<sols>\d+)?M' \
+    r'(?P<hours>\d+):' \
+    r'(?P<minutes>\d+):' \
+    r'(?P<seconds>\d+)' \
+    r'(?:\.(?P<decimal>\d+))?'
 
 SPICE_LMST_REGEX_STRING = \
-    '\d\/' \
-    '(?P<sol>\d+):' \
-    '(?P<hour>\d+):' \
-    '(?P<min>\d+):' \
-    '(?P<sec>\d+):' \
-    '(?P<subsec>\d+)'
+    r'\d\/' \
+    r'(?P<sol>\d+):' \
+    r'(?P<hour>\d+):' \
+    r'(?P<min>\d+):' \
+    r'(?P<sec>\d+):' \
+    r'(?P<subsec>\d+)'
 
-EPOCH_RELATIVE_REGEX_STRING = '(?P<epoch_name>[a-zA-Z]+\\w*)\\s*(?P<relative_sign>[+-])\\s*(?P<offset>' + DURATION_REGEX_STRING + ')'
+# epoch names must start with a letter so plain time strings never match
+EPOCH_RELATIVE_REGEX_STRING = r'(?P<epoch_name>[a-zA-Z]+\w*)\s*(?P<relative_sign>[+-])\s*(?P<offset>' + DURATION_REGEX_STRING + ')'
 
-SCLK_FLOAT_REGEX_STRING = '(?P<seconds>\d+)\.(?P<subsec>\d+)'
-SCLK_REGEX_STRING = '\d\/(?P<seconds>\d+)(-|\\.|:|,|\\s)(?P<fraction>\d+)'
+SCLK_FLOAT_REGEX_STRING = r'(?P<seconds>\d+)\.(?P<subsec>\d+)'
+SCLK_REGEX_STRING = r'\d\/(?P<seconds>\d+)(-|\.|:|,|\s)(?P<fraction>\d+)'
 
 
 UTC_REGEX                   = re.compile(UTC_REGEX_STRING, re.VERBOSE)
@@ -85,20 +79,20 @@ SCLK_FLOAT_REGEX_EXACT      = re.compile('^' + SCLK_FLOAT_REGEX_STRING + '$', re
 EPOCH_RELATIVE_REGEX        = re.compile(EPOCH_RELATIVE_REGEX_STRING, re.VERBOSE)
 EPOCH_RELATIVE_REGEX_EXACT  = re.compile('^' + EPOCH_RELATIVE_REGEX_STRING + '$', re.VERBOSE)
 
-# set epoch to be used by datetime to seconds since epoch
-EPOCH = datetime.utcfromtimestamp(0)
+# unix epoch as a datetime, kept for backward compatibility
+EPOCH = datetime(1970, 1, 1)
 
-# Global Constants #
 SECONDS_PER_MINUTE      = 60
 SECONDS_PER_HOUR        = 60*60
 SECONDS_PER_DAY         = 60*60*24
 MINUTES_PER_DAY         = 60*24
 HOURS_PER_DAY           = 24
 MICROSECONDS_PER_SECOND = 1000000
-MARS_TIME_SCALE         = 1.02749125170
-MAX_OUTPUT_LENGTH = 35  # this probably just needs to be greater than the max, so 35 is fine?
+MARS_TIME_SCALE         = 1.02749125170  # seconds per mars second, used for Mars durations
+LMST_SOL_SECONDS        = 88775.244      # Earth seconds per sol in mission LMST SCLK kernels
+LMST_TIME_SCALE         = LMST_SOL_SECONDS / SECONDS_PER_DAY  # rate used by the linear LMST model
+MAX_OUTPUT_LENGTH       = 35  # buffer length for SPICE string outputs
 
-# format strings
 UTC_FMT_TRUNCATED       = '%Y-%jT%H:%M:%S'
 UTC_FMT_FULL            = '%Y-%jT%H:%M:%S.%f'
 
