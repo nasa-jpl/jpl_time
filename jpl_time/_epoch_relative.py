@@ -9,6 +9,7 @@ defined relative to it.
 """
 
 import re
+from typing import Dict, Iterable, List, Optional, Tuple, Union, overload
 
 from jpl_time._duration import Duration
 from jpl_time._exceptions import EpochRelativeTimeError, EpochRelativeTimeFormatError
@@ -26,12 +27,12 @@ class EpochRelativeTime(Time):
     to_string() outputs the epoch-relative form; all other output methods
     behave like the resolved absolute Time.
     """
-    __epochs__ = {}
+    __epochs__: Dict[str, Time] = {}
     # epoch name -> names of epochs defined relative to it
-    __parents__ = {}
+    __parents__: Dict[str, List[str]] = {}
 
     @classmethod
-    def _register_parent_epoch(cls, epoch_name, epoch_time):
+    def _register_parent_epoch(cls, epoch_name: str, epoch_time: Time) -> None:
         """Records epoch_name as a child of its parent epoch, if the epoch
         value is itself epoch-relative."""
         if isinstance(epoch_time, EpochRelativeTime):
@@ -42,7 +43,7 @@ class EpochRelativeTime(Time):
                 cls.__parents__[parent_epoch_name] = [epoch_name]
 
     @classmethod
-    def add_epoch(cls, epoch_name, epoch_time):
+    def add_epoch(cls, epoch_name: str, epoch_time: Time) -> None:
         """
         Adds an epoch to the epoch dict, overwriting any existing value.
         The epoch time may itself be an EpochRelativeTime.
@@ -54,7 +55,7 @@ class EpochRelativeTime(Time):
         cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
-    def set_epochs(cls, new_epochs):
+    def set_epochs(cls, new_epochs: Dict[str, Time]) -> None:
         """
         Replaces the epoch dict. Keys are epoch names, values are Time objects.
 
@@ -66,7 +67,7 @@ class EpochRelativeTime(Time):
             cls._register_parent_epoch(epoch_name, epoch_time)
 
     @classmethod
-    def add_all_from_epoch_cvf(cls, filepath_cvf):
+    def add_all_from_epoch_cvf(cls, filepath_cvf: str) -> List[str]:
         """
         Reads an epoch CVF and adds all <epoch_name, time> pairs to the epoch
         dict. Values may be absolute times or epoch-relative times referencing
@@ -100,7 +101,7 @@ class EpochRelativeTime(Time):
         return modified_epochs
 
     @classmethod
-    def _read_epoch_cvf(cls, epoch_file_name):
+    def _read_epoch_cvf(cls, epoch_file_name: str) -> Dict[str, str]:
         """
         Parses an epoch CVF into a dict of epoch names to time strings.
 
@@ -138,7 +139,7 @@ class EpochRelativeTime(Time):
         return epoch_dict
 
     @classmethod
-    def write_epoch_cvf(cls, epoch_file_name, epoch_names_to_write_out=None, header_in=None, sort_by_time=True):
+    def write_epoch_cvf(cls, epoch_file_name: str, epoch_names_to_write_out: Optional[Iterable[str]] = None, header_in: Optional[str] = None, sort_by_time: bool = True) -> None:
         """
         Writes an epoch CVF with the given epochs, header and sort order.
 
@@ -152,7 +153,7 @@ class EpochRelativeTime(Time):
             cvf_file_object.write(output_string)
 
     @classmethod
-    def _get_epoch_cvf_string(cls, epoch_names_to_write_out=None, header_in=None, sort_by_time=True):
+    def _get_epoch_cvf_string(cls, epoch_names_to_write_out: Optional[Iterable[str]] = None, header_in: Optional[str] = None, sort_by_time: bool = True) -> str:
         """
         Same parameters as write_epoch_cvf minus epoch_file_name, separated for
         ease of unit testing.
@@ -188,7 +189,7 @@ class EpochRelativeTime(Time):
         return ''.join(output_lines)
 
     @classmethod
-    def remove_epoch(cls, epoch_name):
+    def remove_epoch(cls, epoch_name: str) -> None:
         """
         Removes an epoch from the dict of epochs, along with any epochs
         defined relative to it.
@@ -201,7 +202,7 @@ class EpochRelativeTime(Time):
         cls.__epochs__.pop(epoch_name, None)
 
     @classmethod
-    def is_epoch_defined(cls, epoch_name):
+    def is_epoch_defined(cls, epoch_name: str) -> bool:
         """
         Returns whether the epoch name is in the dict of epochs.
 
@@ -211,7 +212,7 @@ class EpochRelativeTime(Time):
         return epoch_name in cls.__epochs__
 
     @classmethod
-    def get_epochs(cls):
+    def get_epochs(cls) -> Dict[str, Time]:
         """
         Returns the dict of epoch name to Time object.
 
@@ -219,7 +220,7 @@ class EpochRelativeTime(Time):
         """
         return cls.__epochs__
 
-    def __init__(self, *args):
+    def __init__(self, *args: Union[str, Duration]) -> None:
         """Takes either an epoch-relative string ('EPOCH+01:00:00') or an
         epoch name and Duration offset."""
         if len(args) < 2:
@@ -231,19 +232,25 @@ class EpochRelativeTime(Time):
         # sets self.et and self.tai from the resolved absolute time
         super().__init__(time_of_unknown_type=EpochRelativeTime.__epochs__[self.epoch_name] + self.offset)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.to_string()
 
-    def __add__(self, duration):
+    def __add__(self, duration: Duration) -> 'EpochRelativeTime':
         return EpochRelativeTime(self.epoch_name, self.offset + duration)
 
-    def __sub__(self, duration_or_time):
+    @overload
+    def __sub__(self, duration_or_time: Time) -> Duration: ...
+
+    @overload
+    def __sub__(self, duration_or_time: Duration) -> 'EpochRelativeTime': ...
+
+    def __sub__(self, duration_or_time: Union[Time, Duration]) -> Union['EpochRelativeTime', Time, Duration]:
         if isinstance(duration_or_time, Duration):
             return EpochRelativeTime(self.epoch_name, self.offset - duration_or_time)
         else:
             return super().__sub__(duration_or_time)
 
-    def to_string(self, precision=None, format_type=''):
+    def to_string(self, precision: Optional[int] = None, format_type: str = '') -> str:
         """
         Returns the epoch-relative string, e.g. 'LANDING+01:00:00.000'.
 
@@ -257,7 +264,8 @@ class EpochRelativeTime(Time):
         return self.epoch_name + sign + self.offset.abs().to_string(Duration.get_duration_decimal_precision(precision))
 
     @classmethod
-    def parse_epoch_relative_string(cls, time_string, known_epochs):
+    def parse_epoch_relative_string(cls, time_string: str,
+                                    known_epochs: Iterable[str]) -> Tuple[str, Duration]:
         """
         Parses 'EPOCH+offset' into an epoch name and signed Duration. Raises
         EpochRelativeTimeError if the epoch name is not in known_epochs.

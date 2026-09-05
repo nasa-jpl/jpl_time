@@ -3,12 +3,14 @@ Mission configuration helpers: loading CHRONOS config files and downloading /
 checking NAIF kernels.
 """
 
+from typing import List, Optional, Union
+
 from jpl_time._exceptions import KernelError
 from jpl_time._time import Time
 from jpl_time.jpl_time_utilities import chronos_input_parsing, fetch_latest_kernels
 
 
-def load_chronos_config(chronos_config_path=None):
+def load_chronos_config(chronos_config_path: Optional[str] = None) -> None:
     """
     Parses a chronos config file to find and load all kernels, and sets the
     spacecraft and LMST SCLK ids. If no path is given, looks for config files
@@ -29,7 +31,7 @@ def load_chronos_config(chronos_config_path=None):
     Time.load_kernels(list(kernels))
 
 
-def download_latest_kernels(spacecraft_id=None, progress_bar=False):
+def download_latest_kernels(spacecraft_id: Union[int, str, None] = None, progress_bar: bool = False) -> str:
     """
     Downloads the latest kernels for the input (or currently set) spacecraft id
     based on the latest chronos setup file on NAIF. Only supports missions with
@@ -51,7 +53,7 @@ def download_latest_kernels(spacecraft_id=None, progress_bar=False):
         raise KernelError(e)
 
 
-def check_for_latest_kernels(spacecraft_id=None):
+def check_for_latest_kernels(spacecraft_id: Union[int, str, None] = None) -> List[str]:
     """
     Compares the loaded kernels for the input (or currently set) spacecraft id
     to the latest on NAIF. Only supports missions with the NAIF chronos setup

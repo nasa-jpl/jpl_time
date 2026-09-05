@@ -8,6 +8,7 @@ import argparse
 import os
 import re
 import sys
+from typing import Dict, List
 
 import jpl_time
 from jpl_time._config import (check_for_latest_kernels, download_latest_kernels,
@@ -17,13 +18,13 @@ from jpl_time._exceptions import JplTimeError
 from jpl_time._time import Time
 from jpl_time.jpl_time_utilities import fetch_latest_kernels, time_globals
 
-ALLOWED_INPUT_TYPES = ['scet', 'utc', 'isoc', 'ert', 'ett', 'gps', 'pt', 'pst', 'pdt',
+ALLOWED_INPUT_TYPES: List[str] = ['scet', 'utc', 'isoc', 'ert', 'ett', 'gps', 'pt', 'pst', 'pdt',
                        'et', 'sclk', 'sclkd', 'lmst', 'ltst']
-ALLOWED_OUTPUT_TYPES = ['scet', 'utc', 'ert', 'ett', 'gps', 'pt', 'pst', 'pdt', 'isoc',
+ALLOWED_OUTPUT_TYPES: List[str] = ['scet', 'utc', 'ert', 'ett', 'gps', 'pt', 'pst', 'pdt', 'isoc',
                         'et', 'sclk', 'sclkd', 'lmst', 'ltst', 'upleg', 'downleg', 'rtlt']
 
 
-def create_jpl_time_object(input_time, input_type):
+def create_jpl_time_object(input_time: str, input_type: str) -> Time:
     """
     Creates a Time object from the input string based on the specified input
     type. Meant primarily for the CLI; static Time methods are preferred.
@@ -71,7 +72,7 @@ def create_jpl_time_object(input_time, input_type):
         raise JplTimeError('Error in convert_jpl_time: input time type {} was not an allowed type.'.format(input_type))
 
 
-def output_jpl_time_in_format(time_object, output_type):
+def output_jpl_time_in_format(time_object: Time, output_type: str) -> str:
     """
     Converts a Time object to a string (or float) of the given output type.
     Meant primarily for the CLI.
@@ -134,7 +135,7 @@ def output_jpl_time_in_format(time_object, output_type):
                            '{} was not an allowed type.'.format(output_type))
 
 
-def convert_jpl_time(input_time, input_type, output_type):
+def convert_jpl_time(input_time: str, input_type: str, output_type: str) -> str:
     """
     Converts a time string from one time type to another.
     Meant primarily for the CLI.
@@ -149,7 +150,7 @@ def convert_jpl_time(input_time, input_type, output_type):
     return output_jpl_time_in_format(time_object, output_type)
 
 
-def convert_to_all_formats(input_time):
+def convert_to_all_formats(input_time: Time) -> Dict[str, str]:
     """
     Converts a Time object to all output formats, with 'N/A' for conversions
     that fail (e.g. missing kernels). Meant primarily for the CLI.
@@ -167,7 +168,7 @@ def convert_to_all_formats(input_time):
     return time_dict
 
 
-def _build_parser_and_parse():
+def _build_parser_and_parse() -> argparse.Namespace:
     """Defines and parses the CLI arguments."""
     parser = argparse.ArgumentParser()
     parser.add_argument('-v', '--version',
@@ -241,7 +242,7 @@ def _build_parser_and_parse():
     return parser.parse_args()
 
 
-def _validate_args(args):
+def _validate_args(args: argparse.Namespace) -> None:
     """Raises JplTimeError if the CLI arguments are invalid."""
     if args.config:
         if not os.path.isfile(args.config):
@@ -258,7 +259,7 @@ def _validate_args(args):
         raise JplTimeError('Error, only one of -f and -l can be provided')
 
 
-def _print_time_dict(time_dict, input_type):
+def _print_time_dict(time_dict: Dict[str, str], input_type: str) -> None:
     """Prints all output formats of a time, marking the input type with a *."""
     for time_type in ALLOWED_OUTPUT_TYPES:
         print('{}{:10}{}'.format(
@@ -268,7 +269,7 @@ def _print_time_dict(time_dict, input_type):
         ))
 
 
-def main():
+def main() -> None:
     """
     Converts times using the Time class from the command line.
     """

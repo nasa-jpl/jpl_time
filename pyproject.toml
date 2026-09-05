@@ -40,6 +40,9 @@ dev = [
 [tool.setuptools]
 packages = ["jpl_time", "jpl_time.jpl_time_utilities"]
 
+[tool.setuptools.package-data]
+jpl_time = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["test"]
 norecursedirs = ["test/validation", "test/inputs", "test/regression_data"]
