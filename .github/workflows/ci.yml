@@ -79,4 +79,5 @@ jobs:
       - name: Check the wheel installs and imports
         run: |
           pip install dist/*.whl
-          python -c "from jpl_time import Time, Duration; print(Duration('01:00:00'))"
+          python -c "from jpl_time import Time; print(Time('2022-001T00:00:00').to_utc())"
+          jpl_time -t 2022-001T00:00:00 -o isoc

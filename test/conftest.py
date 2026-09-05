@@ -13,6 +13,8 @@ import pytest
 import spiceypy as spice
 
 from jpl_time import Duration, Time
+from jpl_time import _lmst
+import jpl_time._time
 
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 INPUTS = os.path.join(TEST_DIR, 'inputs')
@@ -80,6 +82,9 @@ def _reset_mission_state():
     Time.SPACECRAFT_ID = None
     Time.LMST_SCLK_ID = None
     Time.LMST_FRACTIONAL_PART = 100000
+    _lmst.clear_linear_epochs()
+    jpl_time._time.LMST_EPOCH_TO_SCID_DICT.clear()
+    jpl_time._spice.SCLK_FRACTIONAL_PART_TO_SCID_DICT.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +123,47 @@ def no_kernels():
 
 
 @pytest.fixture
+def m2020(no_kernels):
+    """Loads the M2020 dev kernel set and sets the M2020 ids."""
+    Time.reload_kernels(M2020_KERNELS)
+    Time.set_spacecraft_id_and_lmst_id(-168)
+    yield
+
+
+@pytest.fixture
+def m2020_gst(no_kernels):
+    """Loads the M2020 jezero v3 kernel set (used by the GST tests)."""
+    Time.reload_kernels(M2020_GST_KERNELS)
+    Time.set_spacecraft_id_and_lmst_id(-168)
+    yield
+
+
+@pytest.fixture
+def msl(no_kernels):
+    """Loads the MSL kernel set and sets the MSL ids."""
+    Time.reload_kernels(MSL_KERNELS)
+    Time.set_spacecraft_id_and_lmst_id(-76)
+    yield
+
+
+@pytest.fixture
+def nsyt(no_kernels):
+    """Loads the InSight kernel set and sets the InSight ids."""
+    Time.reload_kernels(NSYT_KERNELS)
+    Time.set_spacecraft_id_and_lmst_id(-189)
+    yield
+
+
+@pytest.fixture
+def psyche(no_kernels):
+    """Loads the Psyche kernel set (SCLK only, no surface kernels)."""
+    Time.reload_kernels(PSYCHE_KERNELS)
+    Time.set_spacecraft_id(-255)
+    yield
+
+
+@pytest.fixture
 def lsk_only(no_kernels):
-    """Loads only a leapseconds kernel."""
+    """Loads only a leapseconds kernel (enables the spice str2et fallback)."""
     Time.load_kernel(M2020_LSK)
     yield

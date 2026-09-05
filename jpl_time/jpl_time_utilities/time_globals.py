@@ -89,6 +89,8 @@ MINUTES_PER_DAY         = 60*24
 HOURS_PER_DAY           = 24
 MICROSECONDS_PER_SECOND = 1000000
 MARS_TIME_SCALE         = 1.02749125170  # seconds per mars second, used for Mars durations
+LMST_SOL_SECONDS        = 88775.244      # Earth seconds per sol in mission LMST SCLK kernels
+LMST_TIME_SCALE         = LMST_SOL_SECONDS / SECONDS_PER_DAY  # rate used by the linear LMST model
 MAX_OUTPUT_LENGTH       = 35  # buffer length for SPICE string outputs
 
 UTC_FMT_TRUNCATED       = '%Y-%jT%H:%M:%S'
