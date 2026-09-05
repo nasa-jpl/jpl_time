@@ -43,4 +43,4 @@ packages = ["jpl_time", "jpl_time.jpl_time_utilities"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
-norecursedirs = ["test/validation", "test/inputs"]
+norecursedirs = ["test/validation", "test/inputs", "test/regression_data"]
