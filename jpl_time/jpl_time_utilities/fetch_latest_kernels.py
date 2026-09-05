@@ -3,32 +3,16 @@ This script contains functions for getting the latest kernels from the
 NAIF website https://naif.jpl.nasa.gov/pub/naif/
 """
 
-import re
-import os
-import tempfile
 import filecmp
-import sys
+import os
+import re
+import tempfile
 from datetime import datetime, timedelta
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
-if sys.version_info.major == 3:
-    from urllib.request import urlopen
-    from urllib.error import HTTPError
-else:
-    from urllib2 import urlopen
-    from urllib2 import HTTPError
-
-try:
-    from chronos_input_parsing import __get_kernels_from_chronos_setup_contents
-    from utility_functions import progress_bar
-except ImportError:
-    from jpl_time.jpl_time_utilities.chronos_input_parsing import __get_kernels_from_chronos_setup_contents
-    from jpl_time.jpl_time_utilities.utility_functions import progress_bar
-
-__program__ = 'fetch_latest_kernels.py'
-__author__  = 'Forrest Ridenhour'
-__project__ = 'Mars2020'
-__version__ = '1.0'
-__dependencies__ = 'jpl_time.py'
+from jpl_time.jpl_time_utilities.chronos_input_parsing import get_kernels_from_chronos_setup_contents
+from jpl_time.jpl_time_utilities.utility_functions import progress_bar
 
 
 SUPPORTED_MISSIONS = {
@@ -51,17 +35,17 @@ NAIF_URL = 'https://naif.jpl.nasa.gov/pub/naif/'
 CHRONOS_DIRECTORY = 'https://naif.jpl.nasa.gov/pub/naif/{}/misc/chronos/setups/'
 KERNEL_BASE_DIRECTORY = 'https://naif.jpl.nasa.gov/pub/naif/{}/kernels'
 
-NAIF_TABLE_REGEX = re.compile('<pre>([a-zA-Z0-9_\-<>\s,;:="\n<>\.\?\/\[\]\|\(\)#&@]*)</pre>')
-NAIF_DATA_REGEX = re.compile('<a href=".*">([a-zA-Z_\-0-9\.]+)<\/a>\s*(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2})\s+')
-KERNEL_DIR_REGEX = re.compile('\[DIR\]"> <a href="(\w+)\/')
-HISTORY_FILE_REGEX = '^\w+\s+(\w+\s+\d+\s+\d+:\d+:\d+)\s+\w+\s+(\d+)\s+([0-9a-zA-Z\._\-]+)$'
-CHRONOS_KERNEL_DIRECTORY_REGEX = '\$KERNELS\/(\w+)\/\w+'
+NAIF_TABLE_REGEX = re.compile(r'<pre>([a-zA-Z0-9_\-<>\s,;:="\n<>\.\?\/\[\]\|\(\)#&@]*)</pre>')
+NAIF_DATA_REGEX = re.compile(r'<a href=".*">([a-zA-Z_\-0-9\.]+)<\/a>\s*(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2})\s+')
+KERNEL_DIR_REGEX = re.compile(r'\[DIR\]"> <a href="(\w+)\/')
+HISTORY_FILE_REGEX = r'^\w+\s+(\w+\s+\d+\s+\d+:\d+:\d+)\s+\w+\s+(\d+)\s+([0-9a-zA-Z\._\-]+)$'
+CHRONOS_KERNEL_DIRECTORY_REGEX = r'\$KERNELS\/(\w+)\/\w+'
 PATH_VALUES_FIELD_REGEX = 'PATH_VALUES'
 PATH_SYMBOLS_FIELD_REGEX = 'PATH_SYMBOLS'
 PATH_VALUES_REGEX = r'(\s*(\'|"))([\/_0-9a-zA-Z-\.]*)(\'|")'
 
 
-def __get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updated_mission):
+def _get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updated_mission):
     """
     Gets the latest kernels and chronos setup contents from NAIF. Ignores any LMST chronos setup
     files since these will be a subset of the other chronos setup files.
@@ -77,7 +61,7 @@ def __get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updat
     for file in latest_chronos_setup_files:
         data = urlopen(CHRONOS_DIRECTORY.format(updated_mission) + file)
         path_values, path_symbols, kernels_to_load, spacecraft_id, lmst_sclk_id, lmst_file = \
-            __get_kernels_from_chronos_setup_contents(data)
+            _get_kernels_from_chronos_setup_contents(data)
 
         if not lmst_file:
             non_lmst_setup_count += 1
@@ -96,10 +80,10 @@ def __get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updat
     return latest_chronos_setup_kernels, latest_chronos_setup_contents
 
 
-def __create_new_chronos_setup(chronos_setup_contents, output_path):
+def _create_new_chronos_setup(chronos_setup_contents, output_path):
     """
     Writes a chronos setup file based on the input contents but updates the paths
-    to use the new directory structure from __create_kernel_directory_structure.
+    to use the new directory structure from _create_kernel_directory_structure.
     :type chronos_setup_contents: list
     :type output_path: str
     :rtype: None
@@ -125,7 +109,7 @@ def __create_new_chronos_setup(chronos_setup_contents, output_path):
         f.write('\n'.join(updated_contents))
 
 
-def __download_kernels(chronos_kernels, updated_mission, print_progress_bar=False):
+def _download_kernels(chronos_kernels, updated_mission, print_progress_bar=False):
     """
     Downloads the input kernels and corresponding chronos setup file and creates a directory
     structure for them. Creates a progress bar if specified.
@@ -148,7 +132,7 @@ def __download_kernels(chronos_kernels, updated_mission, print_progress_bar=Fals
         if print_progress_bar:
             progress_bar(i, len(chronos_kernels), '{}/{} Downloading {:<{}s}'.format(i, len(chronos_kernels), os.path.basename(kernel), longest_kernel_name))
 
-        __download_file(url, output_path)
+        _download_file(url, output_path)
 
     longest_message = '{}/{} Downloading {:<{}s}'.format(len(chronos_kernels), len(chronos_kernels), '', longest_kernel_name)
 
@@ -156,7 +140,7 @@ def __download_kernels(chronos_kernels, updated_mission, print_progress_bar=Fals
         progress_bar(len(chronos_kernels), len(chronos_kernels), '{:<{}s}'.format(' ', len(longest_message)))
 
 
-def __download_file(url, output_path):
+def _download_file(url, output_path):
     """
     Downloads a file from the input url and writes it to the given output path.
     :type url: str
@@ -168,7 +152,7 @@ def __download_file(url, output_path):
         f.write(data)
 
 
-def __get_chronos_kernel_directories(chronos_kernels):
+def _get_chronos_kernel_directories(chronos_kernels):
     """
     Creates a list of kernel subdirectories from the chronos setup kernels.
     :type chronos_kernels: list
@@ -185,22 +169,22 @@ def __get_chronos_kernel_directories(chronos_kernels):
     return kernel_dirs
 
 
-def __create_kernel_directory_structure(chronos_kernels, updated_mission):
+def _create_kernel_directory_structure(chronos_kernels, updated_mission):
     """
     Creates a directory structure for a chronos setup file and associated kernels.
     :type chronos_kernels: list
     :type updated_mission: str
     :rtype: None
     """
-    __mkdir(updated_mission)
-    __mkdir(updated_mission + '/setup')
-    __mkdir(updated_mission + '/kernels')
+    _mkdir(updated_mission)
+    _mkdir(updated_mission + '/setup')
+    _mkdir(updated_mission + '/kernels')
 
-    for kernel_dir in __get_chronos_kernel_directories(chronos_kernels):
-        __mkdir(updated_mission + '/kernels/' + kernel_dir)
+    for kernel_dir in _get_chronos_kernel_directories(chronos_kernels):
+        _mkdir(updated_mission + '/kernels/' + kernel_dir)
 
 
-def __mkdir(dir):
+def _mkdir(dir):
     """
     Makes a directory if it has not been created, otherwise does nothing.
     :type dir: str
@@ -210,7 +194,7 @@ def __mkdir(dir):
         os.mkdir(dir)
 
 
-def __get_latest_file_url_from_history_file(history_file_url):
+def _get_latest_file_url_from_history_file(history_file_url):
     """
     Parses the history file with the given url and returns the url of the latest kernel listed.
     :type history_file_url: str
@@ -232,7 +216,7 @@ def __get_latest_file_url_from_history_file(history_file_url):
     return os.path.dirname(history_file_url) + '/' + max(files_and_times, key=lambda f: f['updated'])['file']
 
 
-def __check_for_history_file(kernel, updated_mission):
+def _check_for_history_file(kernel, updated_mission):
     """
     Checks if there is a .history file for the input kernel. Returns the latest file url from
     the .history file if it exists, otherwise returns none.
@@ -242,12 +226,12 @@ def __check_for_history_file(kernel, updated_mission):
     """
     history_file_url = kernel.replace('$KERNELS', KERNEL_BASE_DIRECTORY.format(updated_mission)) + '.history'
     try:
-        return __get_latest_file_url_from_history_file(history_file_url)
+        return _get_latest_file_url_from_history_file(history_file_url)
     except HTTPError:
         return None
 
 
-def __get_latest_files_from_dict(files_and_times):
+def _get_latest_files_from_dict(files_and_times):
     """
     Takes in the latest files_and_times list of dicts and returns the latest files. Considers
     any files uploaded within an hour of each other to be at the same time.
@@ -260,7 +244,7 @@ def __get_latest_files_from_dict(files_and_times):
     return latest_files
 
 
-def __get_files_on_naif_page(url):
+def _get_files_on_naif_page(url):
     """
     Takes in a url of a folder on the NAIF server and returns a list of dicts with all
     files and their corresponding updated times.
@@ -276,7 +260,7 @@ def __get_files_on_naif_page(url):
     return files_and_times
 
 
-def __get_latest_chronos_setup(updated_mission):
+def _get_latest_chronos_setup(updated_mission):
     """
     Returns the latest kernels and the contents of the latest chronos setup file
     from NAIF. Only supports missions with the chronos setup infrastructure on NAIF.
@@ -284,15 +268,15 @@ def __get_latest_chronos_setup(updated_mission):
     :rtype: tuple
     :return: latest_kernels, latest_chronos_contents
     """
-    latest_chronos_setup_files = __get_latest_files_from_dict(
-        __get_files_on_naif_page(CHRONOS_DIRECTORY.format(updated_mission)))
+    latest_chronos_setup_files = _get_latest_files_from_dict(
+        _get_files_on_naif_page(CHRONOS_DIRECTORY.format(updated_mission)))
     latest_kernels, latest_chronos_contents = \
-        __get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updated_mission)
+        _get_data_from_latest_chronos_setup_files(latest_chronos_setup_files, updated_mission)
 
     return latest_kernels, latest_chronos_contents
 
 
-def __get_latest_kernels(mission):
+def _get_latest_kernels(mission):
     """
     Returns the latest kernels and the chronos setup contents from NAIF.
     :type mission: str or int
@@ -304,11 +288,11 @@ def __get_latest_kernels(mission):
                          'downloading chronos setup and kernels:\n{}'.format(mission, '\n'.join(SUPPORTED_MISSIONS.keys())))
 
     updated_mission = SUPPORTED_MISSIONS[str(mission).upper()]
-    latest_kernels, latest_chronos_contents = __get_latest_chronos_setup(updated_mission)
+    latest_kernels, latest_chronos_contents = _get_latest_chronos_setup(updated_mission)
     return latest_kernels, latest_chronos_contents, updated_mission
 
 
-def __local_kernel_matches_naif(local_kernel_path, naif_kernel_url):
+def _local_kernel_matches_naif(local_kernel_path, naif_kernel_url):
     """
     Checks if a local kernel matches the input NAIF kernel url by comparing contents.
     Only works for text files.
@@ -331,7 +315,7 @@ def __local_kernel_matches_naif(local_kernel_path, naif_kernel_url):
         return filecmp.cmp(local_kernel_path, temp.name)
 
 
-def __download_chronos_setup_and_kernels(mission, print_progress_bar=False):
+def download_chronos_setup_and_kernels(mission, print_progress_bar=False):
     """
     Downloads the latest kernels from NAIF and creates a chronos setup file
     which points to them. Only missions which support the chronos setup
@@ -341,17 +325,17 @@ def __download_chronos_setup_and_kernels(mission, print_progress_bar=False):
     :rtype: str
     :return: path to chronos setup file
     """
-    latest_kernels, latest_chronos_contents, updated_mission = __get_latest_kernels(mission)
+    latest_kernels, latest_chronos_contents, updated_mission = _get_latest_kernels(mission)
     chronos_setup_name = '{}/setup/chronos.{}'.format(updated_mission, updated_mission.lower())
 
-    __create_kernel_directory_structure(latest_kernels,updated_mission)
-    __create_new_chronos_setup(latest_chronos_contents, chronos_setup_name)
-    __download_kernels(latest_kernels, updated_mission, print_progress_bar)
+    _create_kernel_directory_structure(latest_kernels,updated_mission)
+    _create_new_chronos_setup(latest_chronos_contents, chronos_setup_name)
+    _download_kernels(latest_kernels, updated_mission, print_progress_bar)
 
     return os.path.abspath(chronos_setup_name)
 
 
-def __check_if_loaded_kernels_are_latest(loaded_kernels, mission):
+def check_if_loaded_kernels_are_latest(loaded_kernels, mission):
     """
     Takes in the loaded kernels and mission. Mission can be input as a string for
     mission name or as an integer for spacecraft ID. Only missions which support the
@@ -361,7 +345,7 @@ def __check_if_loaded_kernels_are_latest(loaded_kernels, mission):
     :rtype: list
     :return: list of missing kernels
     """
-    latest_kernels, latest_chronos_contents, updated_mission = __get_latest_kernels(mission)
+    latest_kernels, latest_chronos_contents, updated_mission = _get_latest_kernels(mission)
 
     loaded_kernel_basename_dict = {os.path.basename(k): k for k in loaded_kernels}
 
@@ -373,12 +357,12 @@ def __check_if_loaded_kernels_are_latest(loaded_kernels, mission):
 
         # check if there is a .history file
         # this will be the case for files which are overwritten on NAIF, such as m2020.tls or insight.tsc
-        latest_file_url_from_history = __check_for_history_file(kernel, updated_mission)
+        latest_file_url_from_history = _check_for_history_file(kernel, updated_mission)
         if latest_file_url_from_history:
             # if the original kernel name (msl.tsc for example) is in the list of loaded kernels, then we need
             # to compare its contents with the latest kernel on NAIF
             if kernel_basename in loaded_kernel_basename_dict:
-                if not __local_kernel_matches_naif(loaded_kernel_basename_dict[kernel_basename], latest_file_url_from_history):
+                if not _local_kernel_matches_naif(loaded_kernel_basename_dict[kernel_basename], latest_file_url_from_history):
                     missing_kernels.append(os.path.basename(latest_file_url_from_history))
 
             # if the original kernel name is not in the list of loaded kernels, then check if the full name is in the list
@@ -393,3 +377,8 @@ def __check_if_loaded_kernels_are_latest(loaded_kernels, mission):
                 missing_kernels.append(kernel_basename)
 
     return missing_kernels
+
+
+# aliases preserving the historical (private) names
+__download_chronos_setup_and_kernels = download_chronos_setup_and_kernels
+__check_if_loaded_kernels_are_latest = check_if_loaded_kernels_are_latest
