@@ -3,3 +3,11 @@
 *.pyc
 *.html
 *.DS_Store
+__pycache__/
+*.egg-info/
+build/
+dist/
+docs/_build/
+.pytest_cache/
+venv/
+jpl_time_venv/

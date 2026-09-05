@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jpl_time"
+version = "1.4.5"
+description = "Time and Duration classes which use SPICE to perform conversions and math."
+readme = "README.md"
+license = { text = "Apache License, Version 2.0" }
+authors = [
+    { name = "Flora Ridenhour", email = "Forrest.Ridenhour@jpl.nasa.gov" },
+]
+requires-python = ">=3.9"
+dependencies = [
+    # spiceypy 8.1.1 dropped Python 3.10 (and 7.0 dropped 3.9) without
+    # updating its requires-python metadata, so cap it on older Pythons
+    "spiceypy<8.1.1; python_version < '3.11'",
+    "spiceypy; python_version >= '3.11'",
+    "pytz",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "License :: OSI Approved :: Apache Software License",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
+
+[project.urls]
+Repository = "https://github.com/nasa-jpl/jpl_time"
+
+[project.scripts]
+jpl_time = "jpl_time.jpl_time:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.setuptools]
+packages = ["jpl_time", "jpl_time.jpl_time_utilities"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+norecursedirs = ["test/validation", "test/inputs"]
