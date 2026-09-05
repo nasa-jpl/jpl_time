@@ -1,16 +1,16 @@
 """
 Shared fixtures for the jpl_time test suite.
 
-Tests that need SPICE kernels use the kernel sets under test/inputs and are
-marked to skip when those files are not available. All tests get automatic
-cleanup of the mutable class-level defaults (comparison precision, output
-precision, spacecraft ids) so tests cannot leak state into each other.
+Tests that need SPICE kernels use the mission kernel fixtures below, which load
+the kernel sets under test/inputs and are marked to skip when those files are
+not available. All tests get automatic cleanup of the mutable class-level
+defaults (comparison precision, output precision, spacecraft ids) so tests
+cannot leak state into each other.
 """
 
 import os
 
 import pytest
-import spiceypy as spice
 
 from jpl_time import Duration, Time
 from jpl_time import _lmst
@@ -97,29 +97,12 @@ def reset_class_defaults():
     Duration.DURATION_DECIMAL_PRECISION = 3
 
 
-def _snapshot_mission_state():
-    """Records the loaded kernels and mission ids so they can be put back."""
-    kernels = [spice.kdata(i, 'ALL')[0] for i in range(spice.ktotal('ALL'))]
-    return kernels, Time.SPACECRAFT_ID, Time.LMST_SCLK_ID, Time.LMST_FRACTIONAL_PART
-
-
-def _restore_mission_state(snapshot):
-    kernels, spacecraft_id, lmst_sclk_id, lmst_fractional_part = snapshot
-    Time.reload_kernels(kernels)
-    Time.SPACECRAFT_ID = spacecraft_id
-    Time.LMST_SCLK_ID = lmst_sclk_id
-    Time.LMST_FRACTIONAL_PART = lmst_fractional_part
-
-
 @pytest.fixture
 def no_kernels():
-    """Guarantees a SPICE-free state (no kernels, no ids), then puts back
-    whatever was loaded before: the legacy time_test module loads its kernels
-    at import time and expects them for the rest of the session."""
-    snapshot = _snapshot_mission_state()
+    """Guarantees a SPICE-free state (no kernels, no ids, no linear LMST)."""
     _reset_mission_state()
     yield
-    _restore_mission_state(snapshot)
+    _reset_mission_state()
 
 
 @pytest.fixture
