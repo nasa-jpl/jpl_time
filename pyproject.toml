@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jpl_time"
-version = "1.4.5"
-description = "Time and Duration classes which use SPICE to perform conversions and math."
+version = "2.0.0"
+description = "Time and Duration classes for spacecraft time conversions and math, with leap-second-aware UTC handling and optional SPICE kernel support."
 readme = "README.md"
 license = { text = "Apache License, Version 2.0" }
 authors = [
@@ -17,7 +17,6 @@ dependencies = [
     # updating its requires-python metadata, so cap it on older Pythons
     "spiceypy<8.1.1; python_version < '3.11'",
     "spiceypy; python_version >= '3.11'",
-    "pytz",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -31,7 +30,7 @@ classifiers = [
 Repository = "https://github.com/nasa-jpl/jpl_time"
 
 [project.scripts]
-jpl_time = "jpl_time.jpl_time:main"
+jpl_time = "jpl_time._cli:main"
 
 [project.optional-dependencies]
 dev = [

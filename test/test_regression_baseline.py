@@ -1,14 +1,15 @@
 """
-Regression tests replaying baseline data generated from jpl_time 1.4.5 by
-generate_regression_baseline.py. These pin the compatibility contract for
-refactors: outputs must match the recorded values exactly.
+Regression tests replaying baseline data generated from jpl_time 1.4.5 (the
+last SPICE-backed implementation) by generate_regression_baseline.py. These
+pin the compatibility contract: outputs must match the old library exactly.
 
-The utc_et/parse/misc baselines run with only a leapseconds kernel loaded,
-the minimum SPICE needs for UTC conversions. The mission baselines exercise
-the kernel-dependent conversions.
+The utc_et/parse/misc baselines run with NO kernels loaded, proving the
+SPICE-free implementation reproduces the kernel-based one. The mission
+baselines exercise the kernel-dependent conversions.
 
 Known allowed divergence: at precision 6 beyond year 2100, outputs may differ
-from SPICE by 1 microsecond (SPICE's own double-precision jitter at large ET).
+from SPICE by 1 microsecond (SPICE's own double-precision jitter at large ET;
+the pure-Python integer rounding is exact).
 """
 
 import json
@@ -32,11 +33,10 @@ def load_baseline(name):
 
 
 @requires_baselines
-@requires_kernels
 class TestSpiceFreeRegression:
-    """The leapseconds-only scope: must match jpl_time 1.4.5 with just an LSK loaded."""
+    """The SPICE-free scope: must match jpl_time 1.4.5 with no kernels loaded."""
 
-    def test_utc_et_baseline(self, lsk_only):
+    def test_utc_et_baseline(self, no_kernels):
         for e in load_baseline('utc_et.json'):
             year = int(e['input'][:4])
             t = Time(e['input'])
@@ -53,11 +53,11 @@ class TestSpiceFreeRegression:
                     continue  # allowed 1 us divergence from SPICE float jitter
                 assert out == e[key], '{} of {}'.format(key, e['input'])
 
-    def test_parse_baseline(self, lsk_only):
+    def test_parse_baseline(self, no_kernels):
         for e in load_baseline('parse.json'):
             assert Time(e['input']).to_et() == pytest.approx(e['et'], abs=2e-6), repr(e['input'])
 
-    def test_gps_baseline(self, lsk_only):
+    def test_gps_baseline(self, no_kernels):
         for e in load_baseline('misc.json')['gps']:
             t = Time(e['utc'])
             assert t.to_gps() == e['gps'], e['utc']
@@ -65,7 +65,7 @@ class TestSpiceFreeRegression:
             assert t.to_gps_seconds() == pytest.approx(e['gps_seconds'], abs=2e-6), e['utc']
             assert Time.from_gps(t.to_gps(6)).to_utc(6) == e['from_gps_roundtrip'], e['utc']
 
-    def test_timezone_baseline(self, lsk_only):
+    def test_timezone_baseline(self, no_kernels):
         for e in load_baseline('misc.json')['timezones']:
             t = Time(e['utc'])
             assert t.to_pt() == e['pt'], e['utc']
@@ -76,7 +76,7 @@ class TestSpiceFreeRegression:
                 assert t.to_timezone(zone) == expected, '{} {}'.format(zone, e['utc'])
             assert Time.from_pt(t.to_pt()).to_utc(3) == e['from_pt'], e['utc']
 
-    def test_iso_week_day_baseline(self, lsk_only):
+    def test_iso_week_day_baseline(self, no_kernels):
         for e in load_baseline('misc.json')['iso_week_day']:
             assert Time.from_iso_week_day(e['year'], e['week'], e['day']).to_utc(3) == e['utc']
 
@@ -132,3 +132,28 @@ class TestMissionRegression:
             assert Time.rtlt(t).to_seconds() == pytest.approx(e['rtlt'], abs=1e-6)
             assert Time.from_ert(e['utc']).to_et() == pytest.approx(e['from_ert_et'], abs=1e-6)
             assert Time.from_ett(e['utc']).to_et() == pytest.approx(e['from_ett_et'], abs=1e-6)
+
+
+@requires_baselines
+@requires_kernels
+class TestLinearLmstRegression:
+    """The linear LMST model must reproduce the kernel LMST baseline exactly."""
+
+    @pytest.mark.parametrize('mission_file', ['mission_m2020.json', 'mission_msl.json',
+                                              'mission_nsyt.json'])
+    def test_linear_matches_kernel_baseline(self, no_kernels, mission_file):
+        data = load_baseline(mission_file)
+        Time.reload_kernels(_mission_kernels(data))
+        Time.set_spacecraft_id_and_lmst_id(data['spacecraft_id'])
+        epoch_et = Time.get_lmst_epoch().to_et()
+
+        Time.unload_all_kernels()
+        import jpl_time._time
+        jpl_time._time.LMST_EPOCH_TO_SCID_DICT.clear()
+        Time.set_lmst_epoch(Time(epoch_et))
+
+        for e in data['lmst']:
+            t = Time(e['et'])
+            assert t.to_lmst(3) == e['lmst_p3'], e['lmst']
+            assert t.to_lmst(6) == e['lmst_p6'], e['lmst']
+            assert Time(e['lmst']).to_et() == pytest.approx(e['et'], abs=1e-4), e['lmst']
